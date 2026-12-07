@@ -1,0 +1,129 @@
+# paketle.py — yarışma reposundaki takım klasörünü (sablon/ yapısı) bu klasörden kurar.
+# Kullanım:  python paketle.py <hedef: takimlar/<takim-adi>> --sablon <referans repo>/sablon
+#                              [--artifacts artifacts_16] [--test benim_testim]
+# Hedef:
+#   src/        kartta çalışan kod: kart_tani.py, ortak.py, tanima.py
+#   model/      onnx/ ve artifacts/ (derlenmiş; tempDir hariç): zaman modelinin okuduğu modeller, siniflar.txt
+#   training/   eğitim, derleme ve test betikleri (bu klasördekiler)
+#   test-seti/  siniflar.txt ve goruntuler/<kelime>/<video> (--test klasöründen; adlar kurala uydurulur)
+#   degerlendir.sh, requirements.txt, apt.txt, LICENSE (şablondan), README.md (yoksa iskeleti yazılır)
+
+import argparse
+import shutil
+from pathlib import Path
+
+import ortak
+from ortak import KELIMELER
+
+KAYNAK = Path(__file__).resolve().parent
+SRC = ["kart_tani.py", "ortak.py", "tanima.py"]
+TRAINING = ["ortak.py", "tanima.py", "eski.py", "veri_indir.py", "kopya_bul.py", "poz_hazirla.py", "el_hazirla.py",
+            "ozellik_cikar.py",
+            "karsilastir.py", "egit.py", "disari_aktar.py", "test_et.py", "kalibrasyon_hazirla.py", "ti_kurulum.sh",
+            "derle.py", "emule_et.py", "poz_doldur.py", "paketle.py", "takim_README.md", "BENIOKU.md", "SONUCLAR.md", "haric.json", "kopyalar.json"]
+
+DEGERLENDIR = """#!/usr/bin/env bash
+# Değerlendirme: test-seti/goruntuler/<kelime>/<video> videolarını kartta tanır, $CIKTI_DIZINI/sonuc.json yazar.
+# Çözme A53'te (PyAV), ölçekleme VPAC'ta (tiovxmultiscaler), renk dönüşümü + normalizasyon + modeller C7x'te.
+# Metrik: doğruluk (top-1). FPS: saniyede işlenen kare (çözme dahil). Gecikme: kare başına ölçekleme + modeller.
+set -euo pipefail
+cd "${TAKIM_DIZINI:-$(dirname "$0")}"
+python3 src/kart_tani.py "${TEST_SETI:-test-seti}" --sonuc "${CIKTI_DIZINI:-cikti}/sonuc.json"
+"""
+
+REQUIREMENTS = """# Referans ortamdaki numpy ve onnxruntime (TIDL'li) kullanılır; onnxruntime buraya yazılmaz.
+av==13.1.0
+"""
+
+APT = """# Sistem paketi gerekmez: GStreamer ve TI'ın tiovx eklentileri Edge AI paketiyle gelir.
+"""
+
+TEST_README = """# test-seti/
+
+Video sınıflandırma; biçim, Test Seti Biçimleri sayfasındaki sınıflandırma biçimiyle aynıdır:
+
+```
+test-seti/
+├── siniflar.txt           computer, drink, go, help, who (modelin sınıf sırası)
+└── goruntuler/
+    ├── computer/          bu kelimenin işaret dili videoları (.mp4)
+    └── ...
+```
+
+Her video tek bir işaretin yapıldığı 2–4 saniyelik bir kayıttır. Bu videolar eğitimde kullanılmadı.
+"""
+
+
+def guvenli_ad(ad):
+    ad = "".join(c if c.isalnum() or c in "-_" else "_" for c in ad.lower())
+    return ad.encode("ascii", "ignore").decode() or "video"
+
+
+def gerekli_modeller():
+    """Kartta çalışacak modeller: zaman modelinin girişleri belirler (son model iskelet + el okur)."""
+    import onnxruntime as ort
+    s = ort.InferenceSession(str(KAYNAK / "onnx" / "zaman.onnx"), providers=["CPUExecutionProvider"])
+    girisler = {g.name for g in s.get_inputs()}
+    return (["zaman"] + (["cnn"] if "cnn" in girisler else []) + (["poz"] if "iskelet" in girisler else [])
+            + (["el"] if "el" in girisler else []))
+
+
+def kopyala_artifacts(kaynak, hedef, modeller):
+    for model in modeller:
+        k = Path(kaynak) / model
+        if not k.is_dir():
+            raise SystemExit(f"{k} yok: önce derle.py")
+        shutil.copytree(k, hedef / model, ignore=shutil.ignore_patterns("tempDir"), dirs_exist_ok=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("hedef")
+    ap.add_argument("--sablon", required=True, help="referans reponun sablon/ klasörü (LICENSE ve README için)")
+    ap.add_argument("--artifacts", default="artifacts_16")
+    ap.add_argument("--test", default=None, help="test videoları: <klasör>/<kelime>/<video>")
+    a = ap.parse_args()
+    hedef, sablon = Path(a.hedef), Path(a.sablon)
+
+    for alt in ("src", "model/onnx", "model/artifacts", "training", "test-seti/goruntuler", "docs"):
+        (hedef / alt).mkdir(parents=True, exist_ok=True)
+    for f in SRC:
+        shutil.copy2(KAYNAK / f, hedef / "src" / f)
+    for f in TRAINING:
+        if (KAYNAK / f).exists():
+            shutil.copy2(KAYNAK / f, hedef / "training" / f)
+    modeller = gerekli_modeller()
+    print("kartta çalışacak modeller:", ", ".join(modeller))
+    for m in modeller:
+        shutil.copy2(KAYNAK / "onnx" / f"{m}.onnx", hedef / "model" / "onnx" / f"{m}.onnx")
+    shutil.copy2(KAYNAK / "onnx" / "poz.prototxt", hedef / "training" / "poz.prototxt")
+    kopyala_artifacts(KAYNAK / a.artifacts, hedef / "model" / "artifacts", modeller)
+    (hedef / "model" / "siniflar.txt").write_text("\n".join(KELIMELER) + "\n", encoding="utf-8")
+    (hedef / "test-seti" / "siniflar.txt").write_text("\n".join(KELIMELER) + "\n", encoding="utf-8")
+    (hedef / "test-seti" / "README.md").write_text(TEST_README, encoding="utf-8")
+    (hedef / "degerlendir.sh").write_text(DEGERLENDIR, encoding="utf-8")
+    (hedef / "degerlendir.sh").chmod(0o755)
+    (hedef / "requirements.txt").write_text(REQUIREMENTS, encoding="utf-8")
+    (hedef / "apt.txt").write_text(APT, encoding="utf-8")
+    shutil.copy2(sablon / "LICENSE", hedef / "LICENSE")
+    for alt in ("src", "training", "docs"):
+        if (sablon / alt / "README.md").exists() and not (hedef / alt / "README.md").exists():
+            shutil.copy2(sablon / alt / "README.md", hedef / alt / "README.md")
+    if not (hedef / "README.md").exists():
+        kaynak = KAYNAK / "takim_README.md" if (KAYNAK / "takim_README.md").exists() else sablon / "README.md"
+        shutil.copy2(kaynak, hedef / "README.md")
+        print("README.md yazıldı: köşeli parantezli yerler doldurulmalı")
+
+    if a.test:
+        n = 0
+        for kelime, yol in ortak.videolari_listele(a.test):
+            d = hedef / "test-seti" / "goruntuler" / kelime
+            d.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(yol, d / (guvenli_ad(yol.stem) + yol.suffix.lower()))
+            n += 1
+        print(f"test-seti: {n} video")
+    print(f"{hedef} hazır. Denetim: python3 olcum/kontrol.py --takim {hedef.name}")
+
+
+if __name__ == "__main__":
+    main()

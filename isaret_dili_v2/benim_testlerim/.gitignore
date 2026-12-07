@@ -1,0 +1,10 @@
+# Repo herkese açık: test videolarında yüz var (kişisel veri). Videolar yanlışlıkla commit'lenmesin diye
+# yok sayılır; karta USB ya da Drive ile kopyalayın.
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.avi
+*.mkv
+*.webm
+*.m4v
