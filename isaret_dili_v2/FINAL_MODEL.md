@@ -44,7 +44,8 @@ döndürülür, böylece el şekli kolun duruşundan bağımsız okunur.
 
 ![Eski ve final model](docs/img/sonuclar.png)
 
-- **Takımın kendi videoları:** kelime başına 10, eğitimde yok. İki model aynı videolarda (float, PC).
+- **Takımın kendi videoları:** kelime başına 10, eğitimde yok. İki model aynı videolarda (float, PC). Final model
+  kart taklidinde de 48/50.
 - **Yabancı işaretçiler:** MS-ASL'den 41 klip; işaretçileri eğitimde yok. Modeller kartta çalışacakları nicemlenmiş
   halleriyle (TI TIDL emülasyonu), ham videodan başlayarak.
 - **Çapraz doğrulama:** 264 klip, 76 işaretçi; her klip kendi işaretçisini hiç görmemiş bir modelle tahmin edilir.
@@ -58,6 +59,8 @@ döndürülür, böylece el şekli kolun duruşundan bağımsız okunur.
   computer sandı.
 - Final modelin tek hatası **computer → go** (2 video, güven 0,47 ve 0,49). computer'ın doğrularında da güven düşük
   (0,49–0,79); diğer kelimelerde neredeyse hep 0,85'in üstünde.
+- **Kart taklidinde de 48/50:** üç model kartta çalışacakları nicemlenmiş halleriyle (TIDL emülasyonu, WSL),
+  karışıklık matrisi float'la birebir aynı. Nicemleme bu videolarda hiçbir tahmini değiştirmedi.
 - Videolar az sayıda kişiden: hiç görmediği işaretçilerde beklenen doğruluk ~0,83.
 
 ## 5. Neyin işe yaradığı

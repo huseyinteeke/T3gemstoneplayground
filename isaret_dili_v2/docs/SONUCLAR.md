@@ -146,18 +146,23 @@ help'in 3'ü hâlâ computer sanılıyor.
 
 ## Takımın kendi videoları
 
-Takımın kendi çektiği 50 video (kelime başına 10; eğitimde yok), float (PC), `test_et.py`:
+Takımın kendi çektiği 50 video (kelime başına 10; eğitimde yok), `test_et.py`:
 
 | | Eski model (v1) | Son model (B1) | Yalnız eskinin / yeninin bildiği | p |
 |---|---|---|---|---|
-| Doğru | 32/50 = 0,64 | **48/50 = 0,96** | 2 / 18 | 0,0004 |
+| Doğru (float) | 32/50 = 0,64 | **48/50 = 0,96** | 2 / 18 | 0,0004 |
+
+Kart taklidi (üç model TIDL emülasyonuyla; WSL'de `poz_doldur.py`, sonra `--poz-onbellek poz_tidl.pkl`): son model
+yine **48/50**, karışıklık matrisi float'la birebir aynı (computer'dan 2 video go, diğerleri 10/10). Nicemleme bu
+videolarda hiçbir tahmini değiştirmedi (ayrılmış testte 41 videonun 5'inde değiştirmişti). İskelet modelinin
+taklidi 1100 karede 4 çekirdekle 76,5 dk, tanıma 563 s sürdü.
 
 - İki hata da computer'da: computer_07 ve computer_09 go sanıldı (güven 0,47 ve 0,49). computer'ın doğru
   tahminlerinde de güven düşük (0,49–0,79); diğer kelimelerde neredeyse hep 0,85'in üstünde.
 - Fark anlamlı (McNemar kesin testi, eski modelle aynı videolarda). Eski modelin computer'daki 10/10'u yanlılık:
   15 başka videoyu computer sandı (6 go, 5 drink, 3 who, 1 help); go'da 1/10. Son modelin iki hatası aynı çiftte,
   ters yönde.
-- Videolar az sayıda kişiden; yabancı işaretçilerde (ayrılmış test) doğruluk 0,83. Kart taklidiyle ölçüm henüz yok.
+- Videolar az sayıda kişiden; yabancı işaretçilerde (ayrılmış test) doğruluk 0,83.
 
 **Yapılacak iyileştirme: "işaret yok" durumu.** Model her pencerede 5 kelimeden birini seçer; kamera karşısında işaret
 yapılmazken de bir kelime söyler. Videolarla testte görünmez, canlı kullanımda ve demoda görünür. Seçenekler:
