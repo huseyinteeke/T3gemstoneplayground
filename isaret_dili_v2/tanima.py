@@ -191,7 +191,7 @@ class Tanici:
         return v, oz
 
     def olasiliklar(self, son=False):
-        """5 kelimenin olasılıkları. Dosya için (son=False): bekleyen kare bitirilir, iki fazın orta pencereleri.
+        """Kelimelerin (KELIMELER) olasılıkları. Dosya için (son=False): bekleyen kare bitirilir, iki fazın orta pencereleri.
         Canlı (son=True): bitmiş karelerin en son pencereleri (bekleyen kare beklenmez)."""
         if not son and self.eller:
             self._bekleyeni_bitir()

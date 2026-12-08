@@ -12,6 +12,10 @@
 #   python3 autsl_indir.py --kelimeler anne,baba,ev         seçilen kelimeler
 #   python3 autsl_indir.py --liste                          226 kelimenin listesi
 #   python3 autsl_indir.py --sinir 5                        deneme: kelime başına en fazla 5 video
+#   python3 autsl_indir.py --diger 40 --cikti veri_autsl_diger
+#                                                           "diger" sınıfı: listede OLMAYAN 40 kelimeden kelime ve
+#                                                           bölüm başına az sayıda video (train 10, val 3, test 3);
+#                                                           hepsi "diger" etiketiyle (canlıda yanlış alarmı azaltır)
 
 import argparse
 import csv
@@ -45,7 +49,18 @@ def kelime_listesi():
     return {int(s["ClassId"]): s["TR"] for s in satirlar}
 
 
-def isler(kelimeler, sinir=0):
+DIGER_SINIR = {"train": 10, "val": 3, "test": 3}   # "diger" sınıfında kelime ve bölüm başına en fazla video
+
+
+def diger_kelimeleri(haric, adet, tohum=0):
+    """Listede olmayan kelimelerden rastgele (sabit tohum) adet tane."""
+    import random
+    aday = sorted(set(kelime_listesi().values()) - set(haric))
+    return sorted(random.Random(tohum).sample(aday, adet))
+
+
+def isler(kelimeler, sinir=0, diger=False):
+    """diger=True: kelimeler "diger" sınıfına girer; kelime ve bölüm başına DIGER_SINIR kadar video."""
     siniflar = kelime_listesi()
     hedef = {no: ad for no, ad in siniflar.items() if ad in kelimeler}
     eksik = set(kelimeler) - set(hedef.values())
@@ -68,12 +83,14 @@ def isler(kelimeler, sinir=0):
                 kelime = etiket.get(ornek)
                 if kelime is None:
                     continue
-                if sinir and sayac.get(kelime, 0) >= sinir:
+                anahtar = (kelime, bolum) if diger else kelime
+                if (diger and sayac.get(anahtar, 0) >= DIGER_SINIR[bolum]) or \
+                        (sinir and sayac.get(anahtar, 0) >= sinir):
                     continue
-                sayac[kelime] = sayac.get(kelime, 0) + 1
+                sayac[anahtar] = sayac.get(anahtar, 0) + 1
                 imza = ornek.split("_")[0].replace("signer", "autsl")
-                sonuc.append({"kelime": kelime, "id": f"{bolum}_{ornek}", "imza": imza, "bolum": bolum,
-                              "bilgi": bilgi})
+                sonuc.append({"kelime": "diger" if diger else kelime, "id": f"{bolum}_{ornek}", "imza": imza,
+                              "bolum": bolum, "bilgi": bilgi, "asil": kelime})
     return sonuc
 
 
@@ -83,6 +100,8 @@ def main():
     ap.add_argument("--cikti", default="veri_autsl")
     ap.add_argument("--sinir", type=int, default=0, help="kelime başına en fazla video (0 = hepsi)")
     ap.add_argument("--liste", action="store_true", help="226 kelimeyi yaz ve çık")
+    ap.add_argument("--diger", type=int, default=0,
+                    help='K > 0: --kelimeler DIŞINDAKİ K kelimeden "diger" sınıfı indir (bölüm başına sınırlı)')
     ap.add_argument("--is-parcacigi", type=int, default=8)
     a = ap.parse_args()
     if a.liste:
@@ -90,9 +109,11 @@ def main():
         return
     kelimeler = [k.strip() for k in a.kelimeler.split(",") if k.strip()]
     cikti = Path(a.cikti)
-    print(f"{len(kelimeler)} kelime: {', '.join(kelimeler)}", flush=True)
+    if a.diger:
+        kelimeler = diger_kelimeleri(kelimeler, a.diger)
+    print(f"{len(kelimeler)} kelime{' (diger sınıfı)' if a.diger else ''}: {', '.join(kelimeler)}", flush=True)
     print("İçindekiler okunuyor...", flush=True)
-    liste = isler(kelimeler, a.sinir)
+    liste = isler(kelimeler, a.sinir, diger=bool(a.diger))
     print(f"{len(liste)} video indirilecek", flush=True)
 
     def indir(is_):
@@ -114,11 +135,11 @@ def main():
         for i in liste:
             yaz.writerow([f"autsl/{i['kelime']}/{i['id']}.mp4", i["kelime"], "autsl", i["imza"], i["bolum"],
                           "ozgun", ""])
-    with open(cikti / "kelimeler.txt", "w", encoding="utf-8") as f:
+    with open(cikti / ("diger_kelimeler.txt" if a.diger else "kelimeler.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(kelimeler) + "\n")
     sayim = {}
     for i in liste:
-        sayim[i["kelime"]] = sayim.get(i["kelime"], 0) + 1
+        sayim[i["asil"]] = sayim.get(i["asil"], 0) + 1
     print("Kelime başına video:", ", ".join(f"{k} {sayim.get(k, 0)}" for k in kelimeler))
     print("Bitti:", cikti / "etiketler.csv")
 

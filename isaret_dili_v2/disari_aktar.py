@@ -30,7 +30,7 @@ if goruntu:
                       opset_version=17, dynamo=False)
 
 # 2) Zaman modeli
-zaman = ortak.ZamanModeli(len(KELIMELER), giris=ayar["giris"])
+zaman = ortak.ZamanModeli(len(KELIMELER), giris=ayar["giris"], **kayit.get("model_ayar", {}))
 zaman.load_state_dict(kayit["durum"])
 zaman.eval()
 ornek = {"ikisi": (torch.zeros(1, C, N, 1), torch.zeros(1, P, N, 1)),

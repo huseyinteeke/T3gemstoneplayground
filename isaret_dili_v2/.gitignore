@@ -5,3 +5,9 @@ cikti/
 sonuc*.json
 artifacts_16/*/tempDir/
 vpac_kontrol.npz
+artifacts_8/*/tempDir/
+veri_autsl/
+veri_autsl_diger/
+ozellik_autsl/
+kalibrasyon/
+nicem_test_pencereleri.npz

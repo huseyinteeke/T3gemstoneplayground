@@ -40,12 +40,21 @@ DENEYLER = {
     "B2": dict(ozellik="v3", giris="iskelet+el", fazlar=[0, 1]),       # + 15 FPS: iki faz (kartta FAZ = 2 gerekir)
 }
 DONEM = 80
+VARSAYILAN_MODEL = dict(iskelet_gizli=32, el_gizli=32, gizli=128, birakma=0.3)   # ortak.ZamanModeli varsayılanları
 KAYMA = 3            # eğitimde pencere başlangıcı ±3 kare kaydırılır
 
 
 def test_mi(k):
-    """Ayrılmış test seti: MS-ASL'in val ve test bölümleri (işaretçileri eğitim bölümünden farklı)."""
+    """Ayrılmış test seti: MS-ASL'in val ve test bölümleri (işaretçileri eğitim bölümünden farklı);
+    AUTSL'in test bölümü (işaretçiye göre ayrılmış: test işaretçileri eğitimde ve doğrulamada yok)."""
+    if k["kaynak"] == "autsl":
+        return k["bolum"] == "test"
     return k["kaynak"] == "msasl" and k["bolum"] in ("val", "test")
+
+
+def dogrulama_mi(k):
+    """AUTSL'in doğrulama (val) bölümü: ayar seçimi için ayrı ölçülür; --val-egitime verilirse eğitime katılır."""
+    return k["kaynak"] == "autsl" and k["bolum"] == "val"
 
 
 def iskelet_dizisi(noktalar, kutu, var):
@@ -151,7 +160,15 @@ def kullanilir_fazlar(k, fazlar):
     return [f for f in fazlar if len(k["fazlar"][f][0])] or [0]
 
 
-def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02):
+def yerlesim_baslangici(T, rng):
+    """Kısa klip (T < N) pencerenin herhangi bir yerine konabilir: negatif başlangıç = başta ilk kare tekrarlanır
+    (canlıda işaret, pencerenin başında da sonunda da olabilir). T >= N ise sıradan kaydırma."""
+    if T >= N:
+        return int(np.clip(ortak.orta_baslangic(T) + rng.integers(-KAYMA, KAYMA + 1), 0, T - N))
+    return -int(rng.integers(0, N - T + 1))
+
+
+def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, yerlesim=False):
     torch.manual_seed(tohum)
     rng = np.random.default_rng(tohum)
     model = ortak.ZamanModeli(len(KELIMELER), giris=ayar["giris"], kip_birakma=ayar.get("kip_birakma", 0.0))
@@ -169,7 +186,10 @@ def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02):
                     fz = kullanilir_fazlar(k, ayar["fazlar"])
                     faz = fz[int(rng.integers(len(fz)))]
                     T = len(k["fazlar"][faz][0])
-                    bas = int(np.clip(ortak.orta_baslangic(T) + rng.integers(-KAYMA, KAYMA + 1), 0, max(0, T - N)))
+                    if yerlesim:
+                        bas = yerlesim_baslangici(T, rng)
+                    else:
+                        bas = int(np.clip(ortak.orta_baslangic(T) + rng.integers(-KAYMA, KAYMA + 1), 0, max(0, T - N)))
                     b, e = v3_ornek(k, faz, bas)
                     xe.append(e + rng.normal(0, gurultu, e.shape).astype(np.float32) * (e != 0))
                     xc.append(np.zeros(0, np.float32))
@@ -191,16 +211,67 @@ def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02):
     return model.eval()
 
 
+def egit_gpu(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, yerlesim=False, paket=16, cihaz="cuda",
+             model_ayar=None):
+    """egit()'in GPU sürümü (B1: iskelet + el, faz 0): bütün kliplerin kareleri bir kez GPU'ya konur, pencereler
+    toplu kesilir (ortak.pencere_al ile aynı kural: sınırların dışı ilk/son karenin tekrarı). Çoğaltmalar egit() ile
+    aynı: başlangıç ±KAYMA (ya da --yerlesim), sıfır olmayan özelliklere gürültü. Model aynı, ONNX'e aynı çıkar."""
+    assert ayar["ozellik"] == "v3" and ayar["fazlar"] == [0] and ayar["giris"] == "iskelet+el"
+    torch.manual_seed(tohum)
+    g = torch.Generator(device=cihaz).manual_seed(tohum)
+    isk = [k["fazlar"][0][0] for k in klipler]
+    el = [k["fazlar"][0][1] for k in klipler]
+    T = torch.tensor([len(x) for x in isk], device=cihaz)
+    ofs = torch.cumsum(torch.cat([torch.zeros(1, device=cihaz, dtype=torch.long), T[:-1]]), 0)
+    ISK = torch.from_numpy(np.concatenate(isk)).float().to(cihaz)
+    EL = torch.from_numpy(np.concatenate(el)).float().to(cihaz)
+    Y = torch.tensor([k["etiket"] for k in klipler], device=cihaz)
+    orta = torch.clamp((T - N) // 2, min=0)
+    ar = torch.arange(N, device=cihaz)
+
+    model = ortak.ZamanModeli(len(KELIMELER), giris=ayar["giris"], **(model_ayar or {})).to(cihaz)
+    opt = torch.optim.SGD(model.parameters(), lr=0.01 * paket / 16, momentum=0.9, weight_decay=1e-4)
+    plan = torch.optim.lr_scheduler.CosineAnnealingLR(opt, donem)
+    kayip_f = nn.CrossEntropyLoss(label_smoothing=0.1)
+    for _ in range(donem):
+        model.train()
+        sira = torch.randperm(len(klipler), device=cihaz, generator=g)
+        for i in range(0, len(sira), paket):
+            j = sira[i:i + paket]
+            t = T[j]
+            if yerlesim:      # kısa klip: başlangıç -(N-T)..0; uzun klip: orta ±KAYMA
+                kisa = -(torch.rand(len(j), device=cihaz, generator=g) * (N - t + 1).clamp(min=1)).long()
+                uzun = (orta[j] + torch.randint(-KAYMA, KAYMA + 1, (len(j),), device=cihaz, generator=g))
+                bas = torch.where(t >= N, torch.minimum(uzun.clamp(min=0), t - N), kisa)
+            else:
+                bas = orta[j] + torch.randint(-KAYMA, KAYMA + 1, (len(j),), device=cihaz, generator=g)
+                bas = torch.minimum(bas.clamp(min=0), (t - N).clamp(min=0))
+            idx = ofs[j, None] + torch.minimum((bas[:, None] + ar).clamp(min=0), (t - 1)[:, None])   # [B, N]
+            xi, xe = ISK[idx], EL[idx]                                                              # [B, N, D]
+            xi = xi + torch.randn(xi.shape, device=cihaz, generator=g) * gurultu * (xi != 0)
+            xe = xe + torch.randn(xe.shape, device=cihaz, generator=g) * gurultu * (xe != 0)
+            cikti = model(xi.permute(0, 2, 1)[..., None], xe.permute(0, 2, 1)[..., None])            # [B, D, N, 1]
+            kayip = kayip_f(cikti, Y[j])
+            opt.zero_grad()
+            kayip.backward()
+            opt.step()
+        plan.step()
+    return model.cpu().eval()
+
+
 @torch.no_grad()
-def tahmin(model, klipler, ayar, cesit=0):
-    """Her klibin orta penceresi (kartta da böyle) -> olasılıklar [n, K]. v3: fazların ortalaması."""
+def tahmin(model, klipler, ayar, cesit=0, kip="orta"):
+    """Her klibin orta penceresi (kartta da böyle) -> olasılıklar [n, K]. v3: fazların ortalaması.
+    kip="son": kısa klip pencerenin sonuna yaslanır, baş ilk karenin tekrarı (canlıda işaret yeni bitmişken
+    pencerenin görünüşüne yakın); yerleşime duyarlılığı ölçmek için."""
     olasilik = []
     for k in klipler:
         if ayar["ozellik"] == "v3":
             p = 0
             fz = kullanilir_fazlar(k, ayar["fazlar"])
             for faz in fz:
-                b, e = v3_ornek(k, faz, ortak.orta_baslangic(len(k["fazlar"][faz][0])))
+                T = len(k["fazlar"][faz][0])
+                b, e = v3_ornek(k, faz, T - N if kip == "son" else ortak.orta_baslangic(T))
                 cikti = model(*girdiler(ayar["giris"], None, torch.from_numpy(b[None]), torch.from_numpy(e[None])))
                 p = p + torch.softmax(cikti, 1)[0].numpy()
             olasilik.append(p / len(fz))
@@ -269,25 +340,76 @@ def main():
     ap.add_argument("--tohum", type=int, default=0)
     ap.add_argument("--haric", default="", help="eğitimden çıkarılacak klipler (kopyalar), json listesi")
     ap.add_argument("--cikti", default="zaman_modeli.pt")
+    ap.add_argument("--val-egitime", action="store_true",
+                    help="AUTSL val bölümünü de eğitime kat (son model; ayarlar önce val'de seçilir)")
+    ap.add_argument("--yerlesim", action="store_true",
+                    help="kısa klipleri eğitimde pencerenin rastgele yerine koy (canlı kullanım için)")
+    ap.add_argument("--donem", type=int, default=DONEM)
+    ap.add_argument("--rapor", default="", help="sonuçları (doğruluklar, karışıklık matrisi) bu json'a yaz")
+    ap.add_argument("--cpu", action="store_true", help="GPU varsa bile CPU'da eğit (eski yol, örnek örnek)")
+    ap.add_argument("--paket", type=int, default=16, help="GPU'da paket boyu (öğrenme hızı orantılı ölçeklenir)")
+    ap.add_argument("--iskelet-gizli", type=int, default=32)
+    ap.add_argument("--el-gizli", type=int, default=32)
+    ap.add_argument("--gizli", type=int, default=128)
+    ap.add_argument("--birakma", type=float, default=0.3)
     a = ap.parse_args()
     torch.set_num_threads(1)        # küçük model: tek iş parçacığı en hızlısı (çok iş parçacığı birbirini bekler)
     haric = set(json.load(open(a.haric))) if a.haric else set()
     klipler = veri_yukle(a.klasor, haric)
     ayar = DENEYLER[a.deney]
-    havuz = [k for k in klipler if not test_mi(k)]
+    dogrulama = [k for k in klipler if dogrulama_mi(k)]
+    havuz = [k for k in klipler if not test_mi(k) and (a.val_egitime or not dogrulama_mi(k))]
     test = [k for k in klipler if test_mi(k)]
     print(f"{a.deney} {ayar}: eğitim havuzu {len(havuz)} klip ({len({k['imza'] for k in havuz})} işaretçi), "
-          f"ayrılmış test {len(test)} klip")
+          f"doğrulama {len(dogrulama)}{' (eğitimde)' if a.val_egitime else ''}, ayrılmış test {len(test)} klip "
+          f"({len({k['imza'] for k in test})} işaretçi)")
     if a.cv:
         d = capraz_dogrulama(havuz, ayar)[0]
         print(f"çapraz doğrulama doğruluğu: {d.mean():.3f} (tohumlara göre {d.mean(1).round(3).tolist()})")
         return
-    model = egit(havuz, ayar, a.tohum)
-    p = tahmin(model, test, ayar).argmax(1)
+    model_ayar = dict(iskelet_gizli=a.iskelet_gizli, el_gizli=a.el_gizli, gizli=a.gizli, birakma=a.birakma)
+    gpu = not a.cpu and torch.cuda.is_available() and ayar["ozellik"] == "v3" and ayar["fazlar"] == [0]
+    print("eğitim:", f"GPU ({torch.cuda.get_device_name(0)}), paket {a.paket}" if gpu else "CPU", flush=True)
+    if gpu:
+        model = egit_gpu(havuz, ayar, a.tohum, donem=a.donem, yerlesim=a.yerlesim, paket=a.paket,
+                         model_ayar=model_ayar)
+    else:
+        if model_ayar != VARSAYILAN_MODEL:
+            raise SystemExit("model boyutu ayarları yalnız GPU yolunda")
+        model = egit(havuz, ayar, a.tohum, donem=a.donem, yerlesim=a.yerlesim)
+    rapor = {"deney": a.deney, "val_egitime": a.val_egitime, "yerlesim": a.yerlesim, "donem": a.donem,
+             "tohum": a.tohum, "model_ayar": model_ayar, "paket": a.paket if gpu else 16, "cihaz": "gpu" if gpu else "cpu",
+             "siniflar": KELIMELER, "egitim_klip": len(havuz)}
+    if dogrulama and not a.val_egitime:
+        gv = np.array([k["etiket"] for k in dogrulama])
+        for kip in ("orta", "son"):
+            pv = tahmin(model, dogrulama, ayar, kip=kip).argmax(1)
+            rapor[f"dogrulama_{kip}"] = float((pv == gv).mean())
+            print(f"doğrulama (val) doğruluğu [{kip} pencere]: {(pv == gv).mean():.3f} ({(pv == gv).sum()}/{len(gv)})")
     g = np.array([k["etiket"] for k in test])
-    print(f"ayrılmış test doğruluğu: {(p == g).mean():.3f} ({(p == g).sum()}/{len(g)})")
-    yazdir_karisiklik(karisiklik(g, p))
-    torch.save({"durum": model.state_dict(), "ayar": ayar, "deney": a.deney, "siniflar": KELIMELER}, a.cikti)
+    for kip in ("son", "orta"):                           # "orta" (kartın dosya kipi) en son: matris onun
+        p = tahmin(model, test, ayar, kip=kip).argmax(1)
+        rapor[f"test_{kip}"] = float((p == g).mean())
+        print(f"ayrılmış test doğruluğu [{kip} pencere]: {(p == g).mean():.3f} ({(p == g).sum()}/{len(g)})")
+    m = karisiklik(g, p)
+    yazdir_karisiklik(m)
+    print("kelime başına doğruluk (test, orta pencere):")
+    kelime_dogruluk = {KELIMELER[i]: (float(m[i, i] / m[i].sum()) if m[i].sum() else None) for i in range(len(KELIMELER))}
+    for kel, d in sorted(kelime_dogruluk.items(), key=lambda x: (x[1] is None, x[1])):
+        print(f"  {kel:>14s} {'-' if d is None else f'{d:.2f}'}")
+    ciftler = sorted(((m[i, j] + m[j, i], KELIMELER[i], KELIMELER[j], m[i, j], m[j, i])
+                      for i in range(len(KELIMELER)) for j in range(i + 1, len(KELIMELER)) if m[i, j] + m[j, i]),
+                     reverse=True)
+    print("en çok karışan çiftler (toplam, a->b, b->a):")
+    for top, ka, kb, ab, ba in ciftler[:10]:
+        print(f"  {ka} <-> {kb}: {top} ({ab}, {ba})")
+    rapor.update(karisiklik=m.tolist(), kelime_dogruluk=kelime_dogruluk,
+                 karisan_ciftler=[dict(a=ka, b=kb, a_b=int(ab), b_a=int(ba)) for _, ka, kb, ab, ba in ciftler[:10]])
+    if a.rapor:
+        with open(a.rapor, "w", encoding="utf-8") as f:
+            json.dump(rapor, f, ensure_ascii=False, indent=1)
+    torch.save({"durum": model.state_dict(), "ayar": ayar, "deney": a.deney, "siniflar": KELIMELER,
+                "yerlesim": a.yerlesim, "val_egitime": a.val_egitime, "model_ayar": model_ayar}, a.cikti)
     print("kaydedildi:", a.cikti)
 
 

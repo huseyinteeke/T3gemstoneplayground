@@ -32,7 +32,11 @@ except ImportError:
     torch = None
 
 # ---- Ayarlar ----
-KELIMELER = ["computer", "drink", "go", "help", "who"]
+# AUTSL (Türk İşaret Dili) 20 kelime, sıra veri_autsl/kelimeler.txt ile aynı (autsl_indir.py VARSAYILAN) +
+# "diger": listede olmayan 40 AUTSL kelimesi (autsl_indir.py --diger 40); canlıda "başka işaret" demek, yazılmaz.
+# Sıra modelin çıkış sırasıdır: egit.py, disari_aktar.py (siniflar.txt) ve kart kodu bunu kullanır.
+KELIMELER = ["selam", "tesekkur", "evet", "hayir", "tamam", "yardim", "ozur_dilemek", "hoscakal", "anne", "baba",
+             "arkadas", "ev", "okul", "doktor", "hastane", "telefon", "icmek", "yemek", "nasil", "nerede", "diger"]
 N = 16            # pencere: zaman modelinin gördüğü kare sayısı (16 / 7,5 ≈ 2,1 s)
 ZAMAN_FPS = 7.5   # zaman modelinin gördüğü kare hızı (16 kare ≈ 2,1 s)
 FAZ = 1           # kartta kaç faz işlenir. 1: 7,5 FPS. 2: 15 FPS, zaman modeli çift ve tek kareleri iki ayrı pencere
@@ -384,9 +388,10 @@ def el_ozelligi(noktalar, var):
 # =====================================================================================
 
 def pencere_al(ozellikler, baslangic):
-    """[T, D] özelliklerden N karelik pencereyi [D, N, 1] olarak keser. Klip kısaysa son kare tekrarlanır."""
+    """[T, D] özelliklerden N karelik pencereyi [D, N, 1] olarak keser. Klip kısaysa son kare tekrarlanır;
+    baslangic negatifse (eğitimde yerleşim çeşitlemesi) baştaki eksik kareler ilk karenin tekrarıdır."""
     T = len(ozellikler)
-    sira = [min(baslangic + i, T - 1) for i in range(N)]
+    sira = [min(max(baslangic + i, 0), T - 1) for i in range(N)]
     return ozellikler[sira].T[:, :, None].copy()
 
 

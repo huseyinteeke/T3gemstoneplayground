@@ -4,7 +4,8 @@
 #   -> iskelet (C7x_2) + el (C7x_1) -> son 16 kare (~2,1 s) -> zaman modeli (C7x_1) -> kelime
 #
 # Sonuç terminale yazılır ve tarayıcıda görüntülenir: http://<BIND>:<port> (iskelet noktaları, kelime, olasılıklar).
-# "İşaret yok": en yüksek olasılık --esik'in altındaysa ya da son pencerenin çoğunda el görünmüyorsa kelime yazılmaz.
+# "İşaret yok": en yüksek olasılık --esik'in altındaysa, son pencerenin çoğunda el görünmüyorsa ya da en olası sınıf
+# "diger" (listede olmayan işaret) ise kelime yazılmaz.
 #
 # Kullanım (TIDL root ister):
 #   sudo BIND=<kart-IP> python3 canli_tani.py                       IMX500 kamerası
@@ -28,6 +29,9 @@ import tanima   # noqa: E402
 import kamera   # noqa: E402
 from kart_tani import ArmOlcekleyici, VpacOlcekleyici, fark  # noqa: E402
 from ortak import KELIMELER, N, EL_OZ  # noqa: E402
+
+CUBUK = 5          # ekranda olasılığı gösterilen kelime sayısı (en olasılar)
+DIGER = "diger"    # varsa: listede olmayan işaretler sınıfı (AUTSL), kelime olarak yazılmaz
 
 KOL = ((5, 7), (7, 9), (6, 8), (8, 10), (5, 6))   # omuz-dirsek-bilek, omuz-omuz
 SAKLA = 4 * N                                      # bellekte tutulan kare sayısı
@@ -135,9 +139,10 @@ def ciz(rgb, noktalar, karar, p, el_orani, fps, ms):
                 (80, 255, 80) if karar else (160, 160, 160), 3 * k)
     cv2.putText(bgr, f"{fps:.1f} FPS  {ms:.0f} ms/kare  el %{100 * el_orani:.0f}", (w - 330 * k, 38 * k),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6 * k, (220, 220, 220), 1 * k)
-    if p is not None:                                # olasılık çubukları
-        for i, (kel, q) in enumerate(zip(KELIMELER, p)):
-            y = h - (len(KELIMELER) - i) * 26 * k
+    if p is not None:                                # olasılık çubukları: en olası CUBUK kelime
+        sira = np.argsort(-p)[:CUBUK]
+        for i, (kel, q) in enumerate((KELIMELER[j], p[j]) for j in sira):
+            y = h - (len(sira) - i) * 26 * k
             cv2.rectangle(bgr, (10 * k, y), (10 * k + int(200 * k * q), y + 18 * k), (0, 160, 255), -1)
             cv2.putText(bgr, f"{kel} {q:.2f}", (14 * k, y + 14 * k), cv2.FONT_HERSHEY_SIMPLEX, 0.5 * k,
                         (255, 255, 255), 1 * k)
@@ -286,6 +291,8 @@ def main():
                 el = np.stack(tanici.el_ozellikleri[-N:])
                 el_orani = float(((el[:, EL_OZ - 1] > 0) | (el[:, -1] > 0)).mean())
                 karar = KELIMELER[int(p.argmax())] if p.max() >= a.esik and el_orani >= a.el_esik else None
+                if karar == DIGER:                       # "başka işaret / işaret yok" sınıfı: kelime yazılmaz
+                    karar = None
             kare_ms.append((time.perf_counter() - t1) * 1000)
             islenen += 1
 

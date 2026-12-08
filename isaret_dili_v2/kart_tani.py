@@ -250,7 +250,7 @@ def main():
         kayit.append(satir)
         isaret = "" if kelime is None else ("✓ " if KELIMELER[tahmin] == kelime else "✗ ")
         print(f"{isaret}{satir['video']}: {KELIMELER[tahmin]} ({p.max():.2f})   "
-              + "  ".join(f"{k} {q:.2f}" for k, q in zip(KELIMELER, p)), flush=True)
+              + "  ".join(f"{KELIMELER[j]} {p[j]:.2f}" for j in np.argsort(-p)[:5]), flush=True)
     toplam_s = time.perf_counter() - t_basla
     olcekleyici.kapat()
 

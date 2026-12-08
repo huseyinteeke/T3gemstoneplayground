@@ -1,0 +1,152 @@
+{
+ "iyi": {
+  "nasil": 1,
+  "evet": 1,
+  "diger": 1
+ },
+ "ses": {
+  "hayir": 2,
+  "diger": 1
+ },
+ "hata": {
+  "icmek": 1,
+  "baba": 1,
+  "diger": 1
+ },
+ "pazar": {
+  "diger": 3
+ },
+ "seker": {
+  "yemek": 2,
+  "diger": 1
+ },
+ "kaza": {
+  "diger": 2,
+  "nerede": 1
+ },
+ "koku": {
+  "telefon": 1,
+  "icmek": 1,
+  "diger": 1
+ },
+ "yapmak": {
+  "doktor": 1,
+  "ev": 1,
+  "yardim": 1
+ },
+ "gecmis_olsun": {
+  "diger": 3
+ },
+ "eldiven": {
+  "yardim": 2,
+  "diger": 1
+ },
+ "gulmek": {
+  "telefon": 2,
+  "diger": 1
+ },
+ "kopru": {
+  "diger": 3
+ },
+ "yatak": {
+  "ev": 2,
+  "diger": 1
+ },
+ "cekic": {
+  "diger": 3
+ },
+ "yasak": {
+  "yardim": 3
+ },
+ "kira": {
+  "diger": 3
+ },
+ "sali": {
+  "diger": 3
+ },
+ "hic": {
+  "evet": 2,
+  "diger": 1
+ },
+ "hayirli_olsun": {
+  "okul": 2,
+  "diger": 1
+ },
+ "bahce": {
+  "yemek": 1,
+  "diger": 1,
+  "tamam": 1
+ },
+ "dusman": {
+  "icmek": 2,
+  "diger": 1
+ },
+ "akilsiz": {
+  "icmek": 2,
+  "diger": 1
+ },
+ "bebek": {
+  "yardim": 1,
+  "arkadas": 2
+ },
+ "bekar": {
+  "diger": 3
+ },
+ "merdiven": {
+  "icmek": 1,
+  "selam": 1,
+  "diger": 1
+ },
+ "odun": {
+  "diger": 2,
+  "yardim": 1
+ },
+ "cay": {
+  "doktor": 2,
+  "diger": 1
+ },
+ "sapka": {
+  "icmek": 2,
+  "diger": 1
+ },
+ "mudur": {
+  "diger": 3
+ },
+ "memnun_olmak": {
+  "okul": 1,
+  "diger": 2
+ },
+ "oda": {
+  "diger": 3
+ },
+ "uzak": {
+  "diger": 3
+ },
+ "tavan": {
+  "diger": 3
+ },
+ "hayvan": {
+  "diger": 3
+ },
+ "orman": {
+  "diger": 3
+ },
+ "futbol": {
+  "diger": 3
+ },
+ "kacmak": {
+  "hoscakal": 2,
+  "diger": 1
+ },
+ "psikoloji": {
+  "selam": 2,
+  "diger": 1
+ },
+ "pastirma": {
+  "diger": 3
+ },
+ "turkiye": {
+  "icmek": 2,
+  "diger": 1
+ }
+}

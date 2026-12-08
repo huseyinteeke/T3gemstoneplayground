@@ -1,5 +1,5 @@
 # kalibrasyon_hazirla.py — TIDL derleyicisinin nicemleme ölçeklerini bulması için gerçek örnekler hazırlar.
-# Kullanım:  python kalibrasyon_hazirla.py <veri klasörü> <özellik klasörü>
+# Kullanım:  python kalibrasyon_hazirla.py <veri klasörü>[,<veri klasörü 2>...] <özellik klasörü>
 # Çıktı (son model, ozellik_cikar.py'nin varsayılan özellikleriyle):
 #            kalibrasyon/zaman/*.npz (iskelet, el: 16 karelik pencereler, 50 adet)
 #            kalibrasyon/el/*.npz    (y, uv: el modelinin 224x224 NV12 girişi, bilekten kırpma, 50 adet)
@@ -17,7 +17,16 @@ import numpy as np
 import egit
 import ortak
 
-veri, ozellik = sys.argv[1], sys.argv[2]
+veriler, ozellik = sys.argv[1].split(","), sys.argv[2]     # birden çok veri klasörü: virgülle (ör. diger sınıfı ayrı)
+
+
+def video_yolu(dosya):
+    for v in veriler:
+        if os.path.exists(os.path.join(v, dosya)):
+            return os.path.join(v, dosya)
+    raise FileNotFoundError(dosya)
+
+
 haric = set(json.load(open("haric.json"))) if os.path.exists("haric.json") else set()
 klipler = [k for k in egit.veri_yukle(ozellik, haric) if not egit.test_mi(k)]
 v3 = "fazlar" in klipler[0]                 # iskelet + el (son model)
@@ -38,9 +47,27 @@ for alt in ("zaman",) + (("el",) if v3 else ("cnn",)) + (() if poz_var else ("po
     shutil.rmtree(f"kalibrasyon/{alt}", ignore_errors=True)
     os.makedirs(f"kalibrasyon/{alt}")
 
-# zaman: orta pencere (v3: çift kareler fazı; görüntü deneyleri: kartın orta kırpması, çeşit 0)
+# zaman (v3): sınıf başına ZAMAN_SINIF pencere, her biri farklı işaretçiden; yarısı orta pencere, yarısı "son"
+# (kısa klip pencerenin sonuna yaslı, eğitimdeki yerleşim çeşitlemesi ve canlı kullanım gibi). 8 bitte ölçekler bu
+# örneklerden bulunur: bütün sınıflar ve iki yerleşim de temsil edilmeli.
+ZAMAN_SINIF = 5
+if v3:
+    j = 0
+    for sinif in range(len(ortak.KELIMELER)):
+        adaylar = [klipler[i] for i in rng.permutation(len(klipler)) if klipler[i]["etiket"] == sinif]
+        imzalar = set()
+        for k in adaylar:
+            if k["imza"] in imzalar or len(imzalar) >= ZAMAN_SINIF:
+                continue
+            isk, el = k["fazlar"][0]
+            b = len(isk) - ortak.N if len(imzalar) % 2 else ortak.orta_baslangic(len(isk))
+            np.savez(f"kalibrasyon/zaman/{j:03d}.npz", iskelet=ortak.pencere_al(isk, b)[None],
+                     el=ortak.pencere_al(el, b)[None])
+            imzalar.add(k["imza"])
+            j += 1
 for j, k in enumerate(secim[:50]):
     if v3:
+        break
         isk, el = k["fazlar"][0]
         b = ortak.orta_baslangic(len(isk))
         np.savez(f"kalibrasyon/zaman/{j:03d}.npz", iskelet=ortak.pencere_al(isk, b)[None], el=ortak.pencere_al(el, b)[None])
@@ -55,7 +82,7 @@ j_el = 0
 for j, k in enumerate(secim):
     if (j >= 50 and not v3) or (v3 and j_el >= 50 and (poz_var or j >= 16)):
         break
-    kareler, _ = ortak.yuv_kareleri(os.path.join(veri, k["dosya"]), ortak.OZELLIK_FPS if v3 else ortak.ESKI_FPS)
+    kareler, _ = ortak.yuv_kareleri(video_yolu(k["dosya"]), ortak.OZELLIK_FPS if v3 else ortak.ESKI_FPS)
     yuv = kareler[int(rng.integers(len(kareler)))]
     if j < 16 and not poz_var:
         Y, UV, _ = ortak.poz_girisi(yuv)
