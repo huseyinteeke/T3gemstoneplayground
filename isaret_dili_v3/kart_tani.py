@@ -236,6 +236,8 @@ def main():
     videolar = ortak.videolari_listele(girdi) if girdi.is_dir() else [(None, girdi)]
     if not videolar:
         raise SystemExit(f"{girdi}: video bulunamadı")
+    if ortak.av is None:
+        raise SystemExit("PyAV bu Python'da yok. Kod sudo ile çalıştığı için root'a kurun: sudo pip3 install av==13.1.0")
 
     if a.a53_kirpma and not (Path(a.onnx) / "el_kirpik.onnx").exists():
         raise SystemExit(f"--a53-kirpma için {a.onnx}/el_kirpik.onnx gerekli (repodaki isaret_dili_v3 klasöründe var)")
@@ -283,6 +285,11 @@ def main():
                 kontrol_kalan -= 1
                 e = tanima.kartin_girdileri(yuv)
                 kontrol.append([fark(x, y) for x, y in zip(g[:2], e[:2])])
+        if n_kare == 0:                             # okunamayan video: tahmin yok, yanlış sayılır
+            kayit.append({"video": f"{kelime}/{yol.name}" if kelime else yol.name, "gercek": kelime or "",
+                          "tahmin": "okunamadi", "olasilik": 0.0, "kare": 0})
+            print(f"{'✗ ' if kelime else ''}{kayit[-1]['video']}: okunamadı, atlandı", flush=True)
+            continue
         t4 = time.perf_counter()
         p = tanici.olasiliklar()
         zaman_ms.append((time.perf_counter() - t4) * 1000)
@@ -298,6 +305,8 @@ def main():
     toplam_s = time.perf_counter() - t_basla
     olcekleyici.kapat()
 
+    if not kare_ms:
+        raise SystemExit("\nHiç kare işlenmedi: videolar okunamadı (yukarıdaki satırlara bakın).")
     s = np.array(tanici.sureler) if tanici.sureler else np.zeros((1, 4))
     cozme = float(np.mean(cozucu.cozme_ms)) if cozucu.cozme_ms else 0.0
     fps = islenen / toplam_s if toplam_s > 0 else 0.0

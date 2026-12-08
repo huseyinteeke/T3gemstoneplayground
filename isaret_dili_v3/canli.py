@@ -49,7 +49,11 @@ class Kaynak:
     işleme yetişemezse eski kare atlanır (sayılır), gecikme birikmez. Dosyada (gercek_zaman=False) hiç kare atlanmaz."""
 
     def __init__(self, adres, gercek_zaman=None, kamera_boyutu=None):
-        import av
+        try:
+            import av
+        except ImportError:
+            raise SystemExit("PyAV bu Python'da yok. Kod sudo ile çalıştığı için root'a kurun: "
+                             "sudo pip3 install av==13.1.0") from None
         self.canli = adres.startswith(("/dev/video", "tcp:", "udp:", "rtsp:", "rtp:", "srt:"))
         self.gercek_zaman = self.canli if gercek_zaman is None else gercek_zaman
         if adres.startswith("/dev/video"):

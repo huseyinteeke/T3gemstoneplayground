@@ -18,7 +18,7 @@ derlendi; kartın Edge AI SDK sürümü 11.0 değilse derlenmiş dosyalar yükle
    ```bash
    git clone -b isaret-dili-final-model https://github.com/huseyinteeke/t3gemstoneplayground
    cd t3gemstoneplayground/isaret_dili_v3
-   pip3 install av==13.1.0
+   sudo pip3 install av==13.1.0
    ```
 
 2. Test videolarını `benim_testlerim/<kelime>/` klasörlerine koy (.mp4, .mov, .avi, .mkv, .webm, .m4v). Klasör adı

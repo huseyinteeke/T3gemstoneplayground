@@ -130,7 +130,7 @@ Merdiven 60 dönemle koşar. Son modelin dönem sayısıyla v2 hattı ve v3 kar�
 ## G. Kartta
 
 Karta kopyala: `kart_tani.py`, `ortak.py`, `tanima.py`, `onnx/` ve `artifacts_16/` (ya da bütün klasör).
-Yarışma klasörü için hepsini `paketle.py` kurar. Kartta bir kez: `pip3 install av==13.1.0`
+Yarışma klasörü için hepsini `paketle.py` kurar. Kartta bir kez: `sudo pip3 install av==13.1.0` (kod sudo ile çalışır)
 
 `sudo python3 kart_tani.py benim_testlerim --sonuc cikti/sonuc.json`
 
