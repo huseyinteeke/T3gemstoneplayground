@@ -8,8 +8,9 @@
 #                                                          kırpma yolunun hızını karşılaştırmak için (kart_tani.py --a53-kirpma)
 #            İskelet modeli her durumda 8 bittir (TI'ın kendi ayarları: baş ve gövde ilk katmanı 16 bit).
 # Çıktı:     <klasör>/zaman, <klasör>/el, <klasör>/poz  -> karta bu klasörler gider
-#            El modeli (kırpma + MediaPipe) 16 bit: 8 bitte el noktaları float'tan ~2,8 piksel (224'te) sapıyor,
-#            16 bitte ~0,8. Kırpma kısmı kart taklidinde float ile birebir aynı (ortalama fark < 0,02 gri seviye).
+#            El modeli karışık hassasiyet: python3 derle.py artifacts_16 8 el (kırpma ve çıkış katmanları 16 bit,
+#            gövde 8 bit). Kartta el başına 18 ms (tümü 16 bitte 48 ms: gruplu evrişimler 16 bitte yavaş); noktalar
+#            float'tan ~2,6-3,1 px (224'te; 16 bitte ~0,9, tümü 8 bitte ~7), AUTSL 80 klipte doğruluk 16 bitle aynı.
 #            Her model için TI'ın başarım simülatöründen C7x süresi ve DDR trafiği yazdırılır.
 # Nicemleme: asimetrik, kanal başına (quantization_scale_type 4).
 

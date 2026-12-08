@@ -120,7 +120,8 @@ Kartın nicemlenmiş modelleriyle tahmin (Ubuntu/WSL, TI ortamı): [docs/BENIOKU
 | `izle.py` | MacBook'ta: kamerayı karta gönderir, kartın sonuçlarını görüntünün üzerine çizer |
 | `hiz_olc.py` | Kartta modellerin süresini parça parça ölçer (kopyalama, C7x hesabı, A53 payı); video gerekmez |
 | `onnx/` | zaman, el ve iskelet modeli (ONNX; girişler NV12). `el_kirpik.onnx`: yalnız `--a53-kirpma` için |
-| `artifacts_16/` | Kart için derlenmiş modeller (TIDL; zaman ve el 16 bit, iskelet 8 bit). Zaman modelinin son katmanı A53'te çalışır |
+| `artifacts_16/` | Kart için derlenmiş modeller (TIDL; zaman 16 bit, iskelet 8 bit, el karışık: kırpma ve çıkış katmanları 16 bit, gövde 8 bit). Zaman modelinin son katmanı A53'te çalışır |
+| `artifacts_deneme/` | Karşılaştırma için el modelinin 16 bit derlemesi (kartta 2,6 kat yavaş, aynı doğruluk) |
 | `zaman_modeli.pt`, `siniflar.txt` | Eğitilmiş zaman modeli (PyTorch, 3 tohum; ONNX'te ortalamaları), sınıf sırası |
 | `test_et.py`, `emule_et.py` | PC'de test ve kart taklidi |
 | Diğer `.py` dosyaları | Veri, özellik çıkarma, eğitim, derleme ([docs/BENIOKU.md](docs/BENIOKU.md)) |

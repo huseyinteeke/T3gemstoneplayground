@@ -1,15 +1,17 @@
-# El modeli denemeleri (hız)
+# El modelinin 16 bit derlemesi (karşılaştırma)
 
-Kartta el modeli 16 bitte el başına ~36 ms sürüyor (MediaPipe'ın gruplu evrişimleri 16 bitte yavaş); iki elle kare
-başına ~106 ms, en çok ~9 FPS. Buradaki derlemeler aynı `onnx/el.onnx`'in 8 bitlik denemeleri; şimdiki model
-(`artifacts_16/el`) değişmedi.
+`artifacts_16/el` karışık hassasiyetlidir: kırpma ve çıkış katmanları 16 bit, MediaPipe gövdesi 8 bit.
+Buradaki `el_16bit` aynı `onnx/el.onnx`'in tamamen 16 bit derlemesidir.
 
-| Klasör | Ayar | TI simülatörü | Kart taklidinde nokta farkı (224'lük kırpma) |
-|---|---|---|---|
-| `artifacts_16/el` (şimdiki) | 16 bit | süre veremedi (kartta 36 ms) | 0,87 / 0,86 px (düz / devrik) |
-| `el_8bit_karisik` | kırpma + çıkış katmanları 16 bit, gövde 8 bit | 5,4 ms | 2,59 / 3,11 px |
+Kartta ölçüm (`hiz_olc.py`, `kart_tani.py`; AUTSL testinden 80 etiketli klip):
 
-Kartta denemek:
+| El modeli | El başına | İskelet + iki el, kare başına | 80 klipte doğruluk | Nokta farkı (kart taklidi, 224'lük kırpma) |
+|---|---|---|---|---|
+| `el_16bit` | 48,2 ms | 106 ms (en çok 9,4 FPS) | 72/80 | 0,87 / 0,86 px |
+| `artifacts_16/el` (karışık) | 18,4 ms | 52,5 ms (en çok 19 FPS) | 72/80 | 2,59 / 3,11 px |
+| tamamı 8 bit (repoda yok) | — | — | — | 7,4 / 6,6 px; "el var" çıktısı çalışmıyor |
 
-    sudo python3 hiz_olc.py --el artifacts_deneme/el_8bit_karisik
-    sudo python3 kart_tani.py ~/kart_testi/etiketli --el artifacts_deneme/el_8bit_karisik
+MediaPipe'ın gruplu (depthwise) evrişimleri C7x'te 16 bitte yavaş. Karşılaştırmak için:
+
+    sudo python3 hiz_olc.py --el artifacts_deneme/el_16bit
+    sudo python3 kart_tani.py ~/kart_testi/etiketli --el artifacts_deneme/el_16bit
