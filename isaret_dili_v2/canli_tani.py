@@ -10,6 +10,8 @@
 # Kullanım (TIDL root ister):
 #   sudo BIND=<kart-IP> python3 canli_tani.py                       IMX500 kamerası
 #   sudo BIND=<kart-IP> python3 canli_tani.py --kaynak video.mp4    kamera yerine video dosyası (deneme)
+#   sudo python3 canli_tani.py --yayin h264 [--host <PC-IP>] [--kayit demo.mp4]
+#                                       görüntü VPU'da H.264'e sıkıştırılıp PC'ye UDP ile gider (h264_yayin.py)
 #   python3 canli_tani.py --kaynak video.mp4 --cpu --arm --sure 20  root'suz duman testi (modeller A53'te float)
 
 import argparse
@@ -103,6 +105,9 @@ class Yayin:
         self.kaynak, self.donustur = kaynak, donustur
         threading.Thread(target=self._ciz_sikistir, daemon=True).start()
 
+    def kapat(self):
+        self.sunucu.shutdown()
+
     def _ciz_sikistir(self):
         son = 0
         while True:
@@ -191,7 +196,17 @@ def main():
     ap.add_argument("--ayna", action="store_true", help="görüntüyü yatay çevir")
     ap.add_argument("--numpy-kirp", action="store_true",
                     help="el kırpmasını eğitimdeki numpy koduyla yap (yavaş, el başına ~60 ms; varsayılan OpenCV ~5 ms)")
-    ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--port", type=int, default=8000, help="mjpeg: tarayıcı portu")
+    ap.add_argument("--yayin", default="mjpeg", choices=("mjpeg", "h264"),
+                    help="mjpeg: A53'te JPEG, tarayıcıda izlenir; h264: VPU'da H.264, PC'ye UDP (ffplay / view.ps1)")
+    ap.add_argument("--host", default=None, help="h264: PC'nin adresi (varsayılan: SSH oturumunun geldiği adres)")
+    ap.add_argument("--udp-port", type=int, default=5000, help="h264: PC'deki UDP portu")
+    ap.add_argument("--mux", default="ts", choices=("ts", "rtp"), help="h264: MPEG-TS (SDP gerekmez) ya da RTP")
+    ap.add_argument("--kayit", default=None, help="h264: yayını kartta bu .mp4'e de kaydet")
+    ap.add_argument("--bitrate", type=int, default=4000, help="h264: kbit/s")
+    ap.add_argument("--kodlayici", default="v4l2h264enc", help="h264: GStreamer kodlayıcı (PC denemesi: x264enc)")
+    ap.add_argument("--kodlayici-ayar", default=None,
+                    help="h264: kodlayıcı özellikleri, varsayılanın yerine (ör. 'extra-controls=\"controls,...\"')")
     ap.add_argument("--sure", type=float, default=0, help="saniye; 0 = Ctrl+C'ye kadar")
     a = ap.parse_args()
     if not a.numpy_kirp:
@@ -217,11 +232,24 @@ def main():
         kaynak = kamera.kaynak_ac(a.kaynak)
     poz_hazir = getattr(kaynak, "poz_hazir", False)
     adres = os.environ.get("BIND", "127.0.0.1")
-    yayin = Yayin(adres, a.port)
-    yayin.baslat(kaynak, lambda rgb: dondur((rgb[..., 0],), rgb, a.dondur, a.ayna)[1])
+    if a.yayin == "h264":
+        import h264_yayin
+        host = a.host or h264_yayin.ssh_istemcisi()
+        # Kaynağın gerçek hızı: anahtar kare aralığı (GOP) = 1 s olsun. Sabit 30 kare, CPU yolunda (~8 FPS) ~4 s
+        # olurdu; PC'deki view.ps1 -Record ilk 1,5 s'de anahtar kare bekliyor.
+        yayin_fps = getattr(kaynak, "fps", None) or (1.0 / getattr(kaynak, "min_aralik", 1 / 30))
+        yayin_fps = max(1, round(yayin_fps))
+        yayin = h264_yayin.H264Yayin(host, a.udp_port, a.mux, a.kayit, fps=yayin_fps, bitrate_kbps=a.bitrate,
+                                     kodlayici=a.kodlayici, kodlayici_ayar=a.kodlayici_ayar)
+        yayin.baslat(kaynak, lambda yuv: dondur(yuv, yuv[0], a.dondur, a.ayna)[0])
+        goruntu = f"H.264 -> udp://{host}:{a.udp_port} (PC: ffplay -fflags nobuffer udp://@:{a.udp_port})"
+    else:
+        yayin = Yayin(adres, a.port)
+        yayin.baslat(kaynak, lambda rgb: dondur((rgb[..., 0],), rgb, a.dondur, a.ayna)[1])
+        goruntu = f"http://{adres}:{a.port}"
     print(f"Kaynak: {kaynak.ad}; ölçekleme: {'kamera hattında (VPAC MSC)' if poz_hazir else olcekleyici.ad}; "
-          f"görüntü: http://{adres}:{a.port}", flush=True)
-    if adres == "127.0.0.1":
+          f"görüntü: {goruntu}", flush=True)
+    if a.yayin == "mjpeg" and adres == "127.0.0.1":
         print("  (tarayıcıdan bakmak için BIND=<kartın IP'si> ver; sayfa şifresizdir, güvendiğin ağda aç)", flush=True)
 
     kontrol_kalan, kontrol_fark = 5, []
@@ -317,7 +345,7 @@ def main():
     finally:
         kaynak.kapat()
         olcekleyici.kapat()
-        yayin.sunucu.shutdown()
+        yayin.kapat()
         print(f"{islenen} kare işlendi", flush=True)
 
 
