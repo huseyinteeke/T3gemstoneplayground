@@ -347,6 +347,25 @@ def el_kirp(Y, UV, kutu):
     return y, uv
 
 
+def el_kirp_cv2(Y, UV, kutu):
+    """el_kirp'in OpenCV (cv2.warpAffine) karşılığı: aynı dönüşüm, kartın A53'ünde ~12 kat hızlı (el başına ~5 ms,
+    numpy ~60 ms). Piksellerin ~%98'i birebir aynı, en büyük fark 3 gri seviyesi (cv2'nin sabit noktalı ağırlıkları);
+    el modelinin noktalarında en fazla ~1 px (224'lük kırpmada), yani 16 bit nicemlemenin farkı düzeyinde.
+    Eğitim özellikleri el_kirp ile çıkarıldı; canlı kipte hız için bu kullanılır."""
+    import cv2
+    cx, cy, kenar, aci = kutu
+    c, s = np.cos(aci), np.sin(aci)
+    R = np.array([[c, -s], [s, c]]) * (kenar / EL)
+    t = np.array([cx, cy]) - R @ np.array([EL / 2 - 0.5, EL / 2 - 0.5])
+    t_uv = 0.5 * (R @ np.array([0.5, 0.5]) + t) - 0.25
+    bayrak = cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP
+    y = cv2.warpAffine(Y, np.hstack([R, t[:, None]]), (EL, EL), flags=bayrak,
+                       borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    uv = cv2.warpAffine(UV, np.hstack([R, t_uv[:, None]]), (EL // 2, EL // 2), flags=bayrak,
+                        borderMode=cv2.BORDER_CONSTANT, borderValue=(128, 128))
+    return y, uv
+
+
 def el_ozelligi(noktalar, var):
     """El modelinin çıktısından (noktalar: 21 x (x, y, z), 224'lük kırpmanın pikselinde; var: 0..1) tek elin
     özelliği [EL_OZ]: 20 noktanın bileğe (0. nokta) göre (x, y)'si, kırpma kenarına bölünmüş + el var mı (1).

@@ -4,3 +4,4 @@ __pycache__/
 cikti/
 sonuc*.json
 artifacts_16/*/tempDir/
+vpac_kontrol.npz
