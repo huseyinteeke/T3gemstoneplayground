@@ -233,6 +233,8 @@ def main():
     a = ap.parse_args()
 
     girdi = Path(a.girdi)
+    if not girdi.exists():
+        raise SystemExit(f"{girdi} bulunamadı (klasör ya da video yolu doğru mu? ls ile bakın)")
     videolar = ortak.videolari_listele(girdi) if girdi.is_dir() else [(None, girdi)]
     if not videolar:
         raise SystemExit(f"{girdi}: video bulunamadı")
