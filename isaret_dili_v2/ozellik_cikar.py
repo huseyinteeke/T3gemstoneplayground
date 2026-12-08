@@ -100,9 +100,14 @@ def main():
     os.makedirs(cikti, exist_ok=True)
     so = ort.SessionOptions()
     so.intra_op_num_threads = 4
-    poz = ort.InferenceSession("onnx/poz.onnx", so, providers=["CPUExecutionProvider"])
+    # GPU (onnxruntime-gpu + CUDA) varsa iskelet ve el modelleri orada çalışır; yoksa CPU. --cpu ile zorla CPU.
+    saglayicilar = ["CPUExecutionProvider"]
+    if "--cpu" not in sys.argv and "CUDAExecutionProvider" in ort.get_available_providers():
+        saglayicilar = ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    poz = ort.InferenceSession("onnx/poz.onnx", so, providers=saglayicilar)
+    print("Modeller:", poz.get_providers()[0], flush=True)
     if not cnn_de:
-        el = ort.InferenceSession("onnx/el.onnx", so, providers=["CPUExecutionProvider"])
+        el = ort.InferenceSession("onnx/el.onnx", so, providers=saglayicilar)
     else:
         import torch
         torch.set_num_threads(4)
@@ -113,9 +118,14 @@ def main():
         ag = mobilenet_v2(weights=MobileNet_V2_Weights.IMAGENET1K_V2).eval()
         eski_cnn = torch.nn.Sequential(ag.features, torch.nn.AdaptiveAvgPool2d(1), torch.nn.Flatten()).eval()
 
+    # --parca=K/N: satırların yalnızca n % N == K olanları (aynı anda N süreç çalıştırmak için; çıktılar çakışmaz)
+    parca = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--parca=")), "0/1")
+    parca_k, parca_n = (int(x) for x in parca.split("/"))
     satirlar = list(csv.DictReader(open(os.path.join(veri, "etiketler.csv"), encoding="utf-8")))
     bas = time.time()
     for n, s in enumerate(satirlar):
+        if n % parca_n != parca_k:
+            continue
         ad = s["dosya"].replace("/", "__").replace(".mp4", "")
         hedef = os.path.join(cikti, ad + ".npz")
         if os.path.exists(hedef):
