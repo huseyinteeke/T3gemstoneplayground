@@ -1,0 +1,90 @@
+# kalibrasyon_hazirla.py — TIDL derleyicisinin nicemleme ölçeklerini bulması için gerçek örnekler hazırlar.
+# Kullanım:  python kalibrasyon_hazirla.py <video klasörü> [<özellik klasörü>] [--yalniz-zaman]
+#   poz ve el örnekleri videolardan (eğitim işaretçileri) hazırlanır; zaman örnekleri özellik klasöründen
+#   (eğitim havuzunun pencereleri; özellik klasörü verilmezse zaman atlanır). --yalniz-zaman: yalnız zaman
+#   örnekleri (yeniden eğitilen zaman modeli için; poz ve el örnekleri değişmez).
+# Çıktı:     kalibrasyon/poz/*.npz   (y, uv: iskelet modelinin 640x640 NV12 girişi, 16 adet, 16 işaretçi)
+#            kalibrasyon/el/*.npz    (y, uv ve kırpma ağırlıkları: el modelinin girişi, 50 adet; yarısı devrik
+#                                     kırpma (90° / 270°): iki dalın da aralığı ölçülsün)
+#            kalibrasyon/el_kirpik/*.npz (aynı ellerin A53'te kırpılmışı: v2'nin el modeli girişi; yalnız kartta
+#                                     iki kırpma yolunun hızını karşılaştırmak için, derle.py ... el_kirpik)
+#            kalibrasyon/zaman/*.npz (iskelet, el: 32 karelik pencereler, 50 adet)
+# Ayrılmış test işaretçileri (AUTSL test bölümü) kullanılmaz.
+
+import csv
+import os
+import shutil
+import sys
+
+import numpy as np
+import onnxruntime as ort
+
+import ortak
+
+yalniz_zaman = "--yalniz-zaman" in sys.argv
+argumanlar = [x for x in sys.argv[1:] if x != "--yalniz-zaman"]
+veri = argumanlar[0]
+ozellik = argumanlar[1] if len(argumanlar) > 1 else None
+if yalniz_zaman and not ozellik:
+    raise SystemExit("--yalniz-zaman için özellik klasörü gerekli")
+rng = np.random.default_rng(0)
+satirlar = [s for s in csv.DictReader(open(os.path.join(veri, "secim.csv"), encoding="utf-8"))
+            if s["bolum"] != "test" and s["etiket"] != ortak.ISARET_YOK]
+isaretciler = {}
+for i in rng.permutation(len(satirlar)):
+    s = satirlar[i]
+    isaretciler.setdefault(s["klip"].split("_")[0], []).append(s)
+sira = sorted(isaretciler)
+rng.shuffle(sira)
+print(f"{len(sira)} eğitim işaretçisi")
+
+for alt in () if yalniz_zaman else ("poz", "el", "el_kirpik"):
+    shutil.rmtree(f"kalibrasyon/{alt}", ignore_errors=True)
+    os.makedirs(f"kalibrasyon/{alt}")
+poz = None if yalniz_zaman else ort.InferenceSession("onnx/poz.onnx", providers=["CPUExecutionProvider"])
+gir = ortak.ElKirpmaGirdileri()
+el_sayi = [0, 0]                                  # devrik 0 / 1
+j = 0
+for tur in range(0 if yalniz_zaman else 40):      # işaretçiler arasında dönerek
+    for isaretci in sira:
+        if j >= 16 and min(el_sayi) >= 25:
+            break
+        liste = isaretciler[isaretci]
+        s = liste[tur % len(liste)]
+        kareler, _ = ortak.yuv_kareleri(os.path.join(veri, s["bolum"], s["klip"] + "_color.mp4"))
+        yuv = kareler[int(rng.integers(len(kareler)))]
+        Y, UV, _ = ortak.poz_girisi(yuv)
+        if j < 16:
+            np.savez(f"kalibrasyon/poz/{j:03d}.npz", y=Y, uv=UV)
+            j += 1
+        kisi = ortak.kisi_sec(poz.run(None, {"y": Y, "uv": UV})[0])
+        if kisi is None:
+            continue
+        for kutu in ortak.el_kutulari(ortak.ham_noktalar(kisi, 1.0)[0]):
+            if kutu is None:
+                continue
+            m = ortak.el_kirpma(kutu)
+            if el_sayi[m["devrik"]] >= 25:
+                continue
+            np.savez_compressed(f"kalibrasyon/el/{sum(el_sayi):03d}.npz", y=Y, uv=UV, **gir(m))
+            y, uv = ortak.el_kirp_a53(Y[0, 0], UV[0], kutu)
+            np.savez_compressed(f"kalibrasyon/el_kirpik/{sum(el_sayi):03d}.npz", y=y[None, None], uv=uv[None])
+            el_sayi[m["devrik"]] += 1
+            break                                  # kare başına bir el: çeşitlilik
+    else:
+        continue
+    break
+if not yalniz_zaman:
+    print(f"poz {j}, el {sum(el_sayi)} (devrik olmayan {el_sayi[0]}, devrik {el_sayi[1]})")
+
+if ozellik:
+    import egit
+    shutil.rmtree("kalibrasyon/zaman", ignore_errors=True)
+    os.makedirs("kalibrasyon/zaman")
+    klipler = [k for k in egit.veri_yukle(ozellik) if k["bolum"] != "test"]   # kelimeler ve "işaret yok" klipleri
+    secim = [klipler[i] for i in np.random.default_rng(1).permutation(len(klipler))[:50]]   # poz/el'den bağımsız
+    for i, k in enumerate(secim):
+        b = ortak.orta_baslangic(len(k["iskelet"]))
+        np.savez(f"kalibrasyon/zaman/{i:03d}.npz", iskelet=ortak.pencere_al(k["iskelet"], b)[None],
+                 el=ortak.pencere_al(k["el"], b)[None])
+    print(f"zaman {len(secim)}")

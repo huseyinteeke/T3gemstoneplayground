@@ -1,7 +1,0 @@
-numGraphNodes=100
-0:subGraphName=subgraph_0
-0:numInputs=2
-0:numOutputs=2
-0:inputIdx=0,2
-0:inDataNames=uv,y
-0:outDataNames=noktalar,var

@@ -1,0 +1,354 @@
+# egit.py — zaman modelini eğitir (iskelet + el noktaları), ölçer ve kaydeder (v3: Türk İşaret Dili, AUTSL).
+# Kullanım:  python egit.py <özellik klasörü> [--deney S4] [--cv] [--tohumlar 0,1,2] [--cikti zaman_modeli.pt]
+#   --deney:    hangi ayarla eğitileceği (aşağıdaki DENEYLER; varsayılan S4 = son model)
+#   --cv:       eğitim havuzunda (AUTSL train + val, 37 işaretçi) işaretçiye göre gruplu 5 katlı çapraz doğrulama
+#   --tohumlar: her tohumla bir model; son model üç modelin ortalamasıdır (topluluk: logit'lerin ortalaması,
+#               disari_aktar.py tek ONNX'e koyar; çapraz doğrulamada tek modelden ~1 puan iyi, kartta ~0,2 ms)
+# AUTSL'in test bölümü (6 işaretçi, eğitimde hiç kullanılmaz) ayrılmış test setidir; her zaman ayrıca ölçülür.
+# Çıktı (--cv yoksa): zaman_modeli.pt ve ekrana doğruluk + karışıklık matrisi.
+
+import argparse
+import glob
+import os
+import pickle
+
+import numpy as np
+import torch
+import torch.nn as nn
+
+import ortak
+from ortak import ISARET_YOK, KELIMELER, P
+
+KELIME20 = KELIMELER[:-1]
+
+# Deney merdiveni: her basamak bir kararın etkisini ölçer (karsilastir.py).
+#   fps:   zaman modelinin kare hızı (7,5 = v2; 15 = v3), n: pencere (kare); ikisi de ≈ 2,1 s
+#   el:    el kırpması: "a53" = v2 (tam açıyla döndürme, A53'te), "q90" = v3 (model içinde, 90°'lik adımlar),
+#          "yok" = döndürmesiz, None = el yok (yalnız iskelet)
+#   yok:   "işaret yok" sınıfı var mı (21 sınıf); yoksa 20 kelime
+#   genisleme, katman: zaman modelinin evrişimleri (ortak.ZamanModeli)
+DENEYLER = {
+    "S0": dict(fps=7.5, n=16, el=None, yok=False),                 # yalnız iskelet, v2 ayarı
+    "S1": dict(fps=7.5, n=16, el="a53", yok=False),                # v2 hattı (eski model) AUTSL'de
+    "S2": dict(fps=15, n=32, el="a53", yok=False),                 # + 15 FPS (aynı model yapısı)
+    "S2g": dict(fps=15, n=32, el="a53", yok=False, genisleme=2),   # + 15 FPS, genişlemeli evrişim
+    "S2k": dict(fps=15, n=32, el="a53", yok=False, katman=2),      # + 15 FPS, iki ortak katman
+    # S2k çapraz doğrulamada S2'den iyi çıktı (0,919 -> 0,932, p < 0,0001): sonraki basamaklar iki ortak katmanla
+    "S3": dict(fps=15, n=32, el="q90", yok=False, katman=2),       # S2k + model içi kırpma (90°'lik adımlar)
+    "S3y": dict(fps=15, n=32, el="yok", yok=False, katman=2),      # S2k, döndürmesiz kırpma (karşılaştırma)
+    "S4": dict(fps=15, n=32, el="q90", yok=True, katman=2),        # S3 + "işaret yok" sınıfı (son model)
+}
+DONEM = 200
+KAYMA = 0.4              # eğitimde pencere ±0,4 s kaydırılır (v2: 7,5 FPS'te ±3 kare; kısa klipte baş da dolar)
+YOK_ORAN = 0.25          # eğitimde her dönemde "işaret yok" örneklerinin oranı (geri kalanı 20 kelime)
+DURGUN_ORAN = 0.3        # "işaret yok" örneklerinin bu kadarı durgun pencere (işaret öncesi/sonrası duruş)
+BOS_ORAN = 0.05          # ... bu kadarı kişisiz pencere
+
+
+def iskelet_dizisi(noktalar, kutu, var):
+    """Klibin karelerini sırayla IskeletIzleyici'den geçirir (kartta da canlı olarak böyle): [T, P]."""
+    iz = ortak.IskeletIzleyici()
+    return np.stack([iz.adim(noktalar[t] if var[t] else None, kutu[t]) for t in range(len(var))])
+
+
+def el_dizisi(noktalar, var, fark):
+    """[T, 2, 21, 3], [T, 2], [T, 2] -> [T, E]: sol ve sağ elin özellikleri (ortak.el_ozelligi; kartta da aynı)."""
+    return np.stack([np.concatenate([ortak.el_ozelligi(noktalar[t, e], var[t, e], float(fark[t, e]))
+                                     for e in range(2)]) for t in range(len(var))])
+
+
+def kare_sirasi(T, fps):
+    """15 FPS özelliklerden fps'e göre kareler: 15 -> hepsi; 7,5 -> çift kareler (kart int(süre * 7,5) seçer)."""
+    if fps == 15:
+        return np.arange(T)
+    return np.arange(0, T, 2)[:max(1, T // 2)]
+
+
+def veri_yukle(klasor, el="q90", fps=15):
+    """Özellik dosyaları -> klipler (önbellekli). El türü bu klipte yoksa ("işaret yok" kliplerinde yalnız q90)
+    el = None sayılır."""
+    onbellek = os.path.join(klasor, f"_onbellek_{el}_{fps}.pkl")
+    dosyalar = sorted(f for f in glob.glob(os.path.join(klasor, "*.npz")) if not f.endswith(".part.npz"))
+    if os.path.exists(onbellek):
+        with open(onbellek, "rb") as f:
+            klipler = pickle.load(f)
+        if len(klipler) == len(dosyalar):
+            return klipler
+    klipler = []
+    for yol in dosyalar:
+        d = np.load(yol)
+        sira = kare_sirasi(len(d["var"]), fps)
+        isk = iskelet_dizisi(d["noktalar"][sira], d["kutu"][sira], d["var"][sira])
+        if el is not None and f"el_{el}_noktalar" in d.files:
+            fark = d[f"el_{el}_fark"][sira]
+            e = el_dizisi(d[f"el_{el}_noktalar"][sira], d[f"el_{el}_var"][sira], fark)
+        else:
+            e = np.zeros((len(sira), ortak.E), np.float32)
+        etiket = str(d["etiket"])
+        klipler.append(dict(dosya=os.path.basename(yol), bolum=str(d["bolum"]), isaretci=str(d["isaretci"]),
+                            kelime=etiket, etiket=KELIMELER.index(etiket), autsl_ad=str(d["autsl_ad"]),
+                            olumsuz_grup=str(d["olumsuz_grup"]), iskelet=isk.astype(np.float32),
+                            el=e.astype(np.float32), el_var=el is not None and f"el_{el}_noktalar" in d.files,
+                            k640=d["k640"][sira], var=d["var"][sira]))
+    with open(onbellek, "wb") as f:
+        pickle.dump(klipler, f)
+    return klipler
+
+
+def test_mi(k):
+    return k["bolum"] == "test"
+
+
+# ---- "işaret yok" için durgun ve kişisiz pencereler ----
+
+def durgun_kareler(k):
+    """Klibin işaret öncesi ve sonrası duruş kareleri: iki bilek de dirseklerin altında (ya da görünmüyor) ve
+    kişi görünüyor. AUTSL kliplerinin başı ve sonu çoğunlukla böyledir. Dönüş: kare sıraları."""
+    sec = []
+    for t in range(len(k["var"])):
+        if not k["var"][t]:
+            continue
+        n = k["k640"][t]
+        asagi = True
+        for bilek, dirsek, _ in ortak.EL_KOL:
+            if n[bilek, 2] >= ortak.EL_ESIK and n[dirsek, 2] >= ortak.EL_ESIK and n[bilek, 1] < n[dirsek, 1] + 5:
+                asagi = False
+        if asagi:
+            sec.append(t)
+    return sec
+
+
+def durgun_pencere(k, rng, n):
+    """Durgun bir pencere: klibin baştaki ya da sondaki duruş karelerinden (yalnız kesintisiz baş/son dizisi),
+    gerekirse tekrarlanarak n kare. Bulunamazsa None."""
+    sec = set(durgun_kareler(k))
+    T = len(k["var"])
+    bas = [t for t in range(T) if all(u in sec for u in range(t + 1))]
+    son = [t for t in range(T) if all(u in sec for u in range(t, T))]
+    adaylar = [s for s in (bas, son) if len(s) >= 2]
+    if not adaylar:
+        return None
+    s = adaylar[int(rng.integers(len(adaylar)))]
+    sira = np.array([s[i % len(s)] for i in range(n)]) if rng.random() < 0.5 else \
+        np.array(sorted(rng.choice(s, n, replace=True)))
+    return k["iskelet"][sira], k["el"][sira]
+
+
+def pencere(k, baslangic, n):
+    return ortak.pencere_al(k["iskelet"], baslangic, n), ortak.pencere_al(k["el"], baslangic, n)
+
+
+# ---- Eğitim ----
+
+def model_kur(ayar):
+    return ortak.ZamanModeli(len(KELIMELER) if ayar["yok"] else len(KELIME20),
+                             giris="iskelet" if ayar["el"] is None else "iskelet+el",
+                             genisleme=ayar.get("genisleme", 1), katman=ayar.get("katman", 1))
+
+
+def girdi(model, xi, xe):
+    return model(xi) if model.giris == "iskelet" else model(xi, xe)
+
+
+def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, izle=None):
+    """klipler: eğitim havuzu (20 kelime ve ayar["yok"] ise "işaret yok" klipleri).
+    izle: (klipler, ad) listesi; verilirse her dönemde kayıp ve doğruluk kaydedilir (öğrenme eğrisi)."""
+    torch.manual_seed(tohum)
+    rng = np.random.default_rng(tohum)
+    n, fps = ayar["n"], ayar["fps"]
+    kayma = int(round(KAYMA * fps))
+    model = model_kur(ayar)
+    hedef = [k for k in klipler if k["kelime"] != ISARET_YOK]
+    olumsuz = [k for k in klipler if k["kelime"] == ISARET_YOK] if ayar["yok"] else []
+    durgun_kaynak = hedef + olumsuz
+    yok_oran = ayar.get("yok_oran", YOK_ORAN)
+    yok_say = int(round(len(hedef) * yok_oran / (1 - yok_oran))) if ayar["yok"] else 0
+    opt = torch.optim.SGD(model.parameters(), lr=0.01, momentum=0.9, weight_decay=1e-4)
+    plan = torch.optim.lr_scheduler.CosineAnnealingLR(opt, donem)
+    kayip_f = nn.CrossEntropyLoss(label_smoothing=0.1)
+    yok_etiket = KELIMELER.index(ISARET_YOK)
+    gecmis = []
+    for d in range(donem):
+        model.train()
+        ornekler = []                       # (iskelet [P,n,1], el [E,n,1], etiket)
+        for k in hedef:
+            T = len(k["iskelet"])
+            b = ortak.orta_baslangic(T, n) + int(rng.integers(-kayma, kayma + 1))
+            ornekler.append(pencere(k, b, n) + (k["etiket"],))
+        for _ in range(yok_say):
+            r = rng.random()
+            if r < BOS_ORAN:
+                ornekler.append((np.zeros((P, n, 1), np.float32), np.zeros((ortak.E, n, 1), np.float32), yok_etiket))
+                continue
+            if r < BOS_ORAN + DURGUN_ORAN:
+                pw = None
+                while pw is None:
+                    pw = durgun_pencere(durgun_kaynak[int(rng.integers(len(durgun_kaynak)))], rng, n)
+                ornekler.append((pw[0].T[:, :, None].copy(), pw[1].T[:, :, None].copy(), yok_etiket))
+                continue
+            k = olumsuz[int(rng.integers(len(olumsuz)))]
+            T = len(k["iskelet"])
+            b = ortak.orta_baslangic(T, n) + int(rng.integers(-kayma, kayma + 1))
+            ornekler.append(pencere(k, b, n) + (yok_etiket,))
+        sira = rng.permutation(len(ornekler))
+        toplam_kayip = 0.0
+        for i in range(0, len(sira), 16):
+            grup = [ornekler[j] for j in sira[i:i + 16]]
+            xi = np.stack([g[0] for g in grup])
+            xe = np.stack([g[1] for g in grup])
+            xi = xi + rng.normal(0, gurultu, xi.shape).astype(np.float32) * (xi != 0)
+            xe = xe + rng.normal(0, gurultu, xe.shape).astype(np.float32) * (xe != 0)
+            y = torch.tensor([g[2] for g in grup])
+            kayip = kayip_f(girdi(model, torch.from_numpy(xi), torch.from_numpy(xe)), y)
+            opt.zero_grad()
+            kayip.backward()
+            opt.step()
+            toplam_kayip += kayip.item() * len(grup)
+        plan.step()
+        if izle:
+            kayit = {"donem": d + 1, "egitim_kaybi": toplam_kayip / len(ornekler)}
+            for liste, ad in izle:
+                p = tahmin(model, liste, ayar)
+                g = np.array([k["etiket"] for k in liste])
+                kayit[f"{ad}_kayip"] = float(-np.log(np.clip(p[np.arange(len(g)), g], 1e-9, 1)).mean())
+                kayit[f"{ad}_dogruluk"] = float((p.argmax(1) == g).mean())
+            gecmis.append(kayit)
+    model.eval()
+    model.gecmis = gecmis
+    return model
+
+
+@torch.no_grad()
+def tahmin(model, klipler, ayar, toplu=256):
+    """Her klibin orta penceresi (kartta da böyle) -> olasılıklar [n, K]."""
+    was = model.training
+    model.eval()
+    n = ayar["n"]
+    cikti = []
+    for i in range(0, len(klipler), toplu):
+        grup = klipler[i:i + toplu]
+        pw = [pencere(k, ortak.orta_baslangic(len(k["iskelet"]), n), n) for k in grup]
+        xi = torch.from_numpy(np.stack([p[0] for p in pw]))
+        xe = torch.from_numpy(np.stack([p[1] for p in pw]))
+        cikti.append(torch.softmax(girdi(model, xi, xe), 1).numpy())
+    model.train(was)
+    return np.concatenate(cikti) if cikti else np.zeros((0, model.ortak[-1].out_features), np.float32)
+
+
+@torch.no_grad()
+def tahmin_pencereler(model, pencereler, toplu=256):
+    """Hazır pencereler [(iskelet [P,n,1], el [E,n,1]), ...] -> olasılıklar [n, K]."""
+    model.eval()
+    cikti = []
+    for i in range(0, len(pencereler), toplu):
+        grup = pencereler[i:i + toplu]
+        xi = torch.from_numpy(np.stack([p[0] for p in grup]))
+        xe = torch.from_numpy(np.stack([p[1] for p in grup]))
+        cikti.append(torch.softmax(girdi(model, xi, xe), 1).numpy())
+    return np.concatenate(cikti) if cikti else np.zeros((0, model.ortak[-1].out_features), np.float32)
+
+
+def durgun_test_pencereleri(klipler, n, tohum=123):
+    """Değerlendirme için "işaret yok" pencereleri: her klipten (varsa) bir durgun pencere. Dönüş: liste."""
+    rng = np.random.default_rng(tohum)
+    sonuc = []
+    for k in klipler:
+        pw = durgun_pencere(k, rng, n)
+        if pw is not None:
+            sonuc.append((pw[0].T[:, :, None].copy(), pw[1].T[:, :, None].copy()))
+    return sonuc
+
+
+def gruplu_katlar(klipler, kat=5, tohum=0):
+    """İşaretçiye göre gruplu katlar: bir işaretçinin bütün klipleri aynı katta; katlar 20 kelimenin klip sayısınca
+    dengeli ("işaret yok" klipleri sayılmaz: 20 ve 21 sınıflı deneyler aynı katlarla karşılaştırılır)."""
+    rng = np.random.default_rng(tohum)
+    adlar = sorted({k["isaretci"] for k in klipler})
+    rng.shuffle(adlar)
+    boyut = {g: sum(k["isaretci"] == g and k["kelime"] != ISARET_YOK for k in klipler) for g in adlar}
+    toplam = np.zeros(kat)
+    atama = {}
+    for g in sorted(adlar, key=lambda x: -boyut[x]):      # kararlı sıralama: eşitlerde karıştırılmış sıra
+        f = int(np.argmin(toplam))
+        atama[g] = f
+        toplam[f] += boyut[g]
+    return np.array([atama[k["isaretci"]] for k in klipler])
+
+
+def capraz_dogrulama(havuz, ayar, tohumlar=(0, 1, 2), kat=5, donem=DONEM):
+    """Gruplu çapraz doğrulama: her klip, kendi işaretçisini hiç görmemiş bir modelle tahmin edilir.
+    Dönüş: olasılıklar [tohum, klip, K]."""
+    sonuc = []
+    for tohum in tohumlar:
+        katlar = gruplu_katlar(havuz, kat, tohum)
+        p = np.zeros((len(havuz), len(KELIMELER) if ayar["yok"] else len(KELIME20)), np.float32)
+        for f in range(kat):
+            egitim = [k for k, a in zip(havuz, katlar) if a != f]
+            deneme = [k for k, a in zip(havuz, katlar) if a == f]
+            p[katlar == f] = tahmin(egit(egitim, ayar, tohum, donem), deneme, ayar)
+        sonuc.append(p)
+    return np.array(sonuc)
+
+
+def havuz_ve_test(klasor, ayar):
+    klipler = veri_yukle(klasor, ayar["el"] or "q90", ayar["fps"])
+    if not ayar["yok"]:
+        klipler = [k for k in klipler if k["kelime"] != ISARET_YOK]
+    return [k for k in klipler if not test_mi(k)], [k for k in klipler if test_mi(k)]
+
+
+def karisiklik(gercek, tahmin_, K):
+    m = np.zeros((K, K), int)
+    for g, t in zip(gercek, tahmin_):
+        m[g, t] += 1
+    return m
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("klasor")
+    ap.add_argument("--deney", default="S4", choices=sorted(DENEYLER))
+    ap.add_argument("--cv", action="store_true")
+    ap.add_argument("--tohumlar", default="0,1,2", help="virgülle; tek model için 0")
+    ap.add_argument("--donem", type=int, default=DONEM)
+    ap.add_argument("--cikti", default="zaman_modeli.pt")
+    a = ap.parse_args()
+    torch.set_num_threads(1)        # küçük model: tek iş parçacığı en hızlısı
+    ayar = DENEYLER[a.deney]
+    havuz, test = havuz_ve_test(a.klasor, ayar)
+    print(f"{a.deney} {ayar}: eğitim havuzu {len(havuz)} klip ({len({k['isaretci'] for k in havuz})} işaretçi), "
+          f"ayrılmış test {len(test)} klip ({len({k['isaretci'] for k in test})} işaretçi)")
+    if a.cv:
+        p = capraz_dogrulama(havuz, ayar, donem=a.donem)
+        g = np.array([k["etiket"] for k in havuz])
+        d = (p.argmax(2) == g[None])
+        print(f"çapraz doğrulama doğruluğu: {d.mean():.3f} (tohumlara göre {d.mean(1).round(3).tolist()})")
+        return
+    tohumlar = [int(t) for t in a.tohumlar.split(",")]
+    modeller, logp = [], []
+    g = np.array([k["etiket"] for k in test])
+    for t in tohumlar:
+        modeller.append(egit(havuz, ayar, t, a.donem))
+        logp.append(np.log(np.clip(tahmin(modeller[-1], test, ayar), 1e-9, 1)))
+        if len(tohumlar) > 1:
+            q = logp[-1].argmax(1)
+            print(f"  tohum {t}: ayrılmış test doğruluğu (bütün klipler) {(q == g).mean():.3f}")
+    p = np.mean(logp, 0).argmax(1)              # topluluk: logit'lerin ortalaması (ONNX'teki gibi)
+    yok = KELIMELER.index(ISARET_YOK)
+    h = g != yok
+    print(f"ayrılmış test, 20 kelime: doğruluk {(p[h] == g[h]).mean():.3f} ({(p[h] == g[h]).sum()}/{h.sum()})"
+          + (f", 'işaret yok' dediği {(p[h] == yok).mean():.3f}" if ayar["yok"] else ""))
+    if ayar["yok"] and (~h).any():
+        print(f"ayrılmış test, işaret olmayan {(~h).sum()} klip: 'işaret yok' dediği {(p[~h] == yok).mean():.3f}")
+    K = len(KELIMELER) if ayar["yok"] else len(KELIME20)
+    m = karisiklik(g[g < K], p[g < K], K)
+    print("karışıklık (satır: gerçek, sütun: tahmin):")
+    for i in range(K):
+        print(f"  {KELIMELER[i][:8]:>8s} " + " ".join(f"{x:3d}" if x else "  ." for x in m[i]))
+    torch.save({"durumlar": [m.state_dict() for m in modeller], "tohumlar": tohumlar, "donem": a.donem,
+                "ayar": ayar, "deney": a.deney, "siniflar": KELIMELER if ayar["yok"] else KELIME20}, a.cikti)
+    print("kaydedildi:", a.cikti)
+
+
+if __name__ == "__main__":
+    main()

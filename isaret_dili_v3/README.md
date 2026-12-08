@@ -1,0 +1,92 @@
+# İşaret dili tanıma v3: kartta test
+
+Türk İşaret Dili'nden 20 kelimeyi ve "işaret yok" durumunu videodan tanıyan final model. Eğitilmiş ağırlıklar,
+ONNX dosyaları ve kart için derlenmiş modeller bu klasörde hazır: **eğitim ve derleme gerekmez.**
+Model belgesi (FINAL_MODEL.md) ve bütün ölçümler sonraki güncellemede eklenecek; şimdilik özet aşağıda.
+
+Kelimeler: selam, tesekkur, evet, hayir, tamam, yardim, ozur_dilemek, hoscakal, anne, baba, arkadas, ev, okul,
+doktor, hastane, telefon, icmek, yemek, nasil, nerede ve isaret_yok.
+
+## Kartta (T3 Gemstone O1)
+
+Gereken: referans ortam, T3 Gemstone OS + t3-gem-o1-edgeai **11.0**. Modeller TI edgeai-tidl-tools 11_00_06_00 ile
+derlendi; kartın Edge AI SDK sürümü 11.0 değilse derlenmiş dosyalar yüklenmez
+(`dpkg -s t3-gem-o1-edgeai | grep Version` ile bakılır).
+
+1. Repoyu al ve klasöre gir:
+
+   ```bash
+   git clone -b isaret-dili-final-model https://github.com/huseyinteeke/t3gemstoneplayground
+   cd t3gemstoneplayground/isaret_dili_v3
+   pip3 install av==13.1.0
+   ```
+
+2. Test videolarını `benim_testlerim/<kelime>/` klasörlerine koy (.mp4, .mov, .avi, .mkv, .webm, .m4v). Klasör adı
+   videonun doğru cevabıdır. İşaret yapılmayan videolar (bekleme, başka hareketler) `benim_testlerim/isaret_yok/`
+   klasörüne. Her videoda tek işaret olsun; model videonun ortasındaki 2,1 saniyeye bakar.
+
+   MacBook kamerasıyla: QuickTime Player → Dosya → Yeni Film Kaydı. Belden yukarısı ve iki el kadrajda olsun, kamera
+   karşıdan baksın; işareti kaydın ortasında yap (kayıt 3-4 saniye). Photo Booth kaydı ayna gibi çevirebilir (sağ
+   el sol görünür); QuickTime kaydı çevirmez. .mov dosyaları doğrudan okunur, karta USB ya da `scp` ile kopyala.
+
+3. Çalıştır:
+
+   ```bash
+   sudo python3 kart_tani.py benim_testlerim --sonuc cikti/sonuc.json
+   ```
+
+   Tek video için: `sudo python3 kart_tani.py video.mp4`
+
+4. **El kırpmasının hıza etkisi:** aynı komutu bir kez `--a53-kirpma` ile tekrarla. Bu, v2'deki gibi el kırpmasını
+   A53'te yapar (doğruluk için değil, yalnız hız karşılaştırması için). İki çalıştırmanın "işlenen FPS" ve
+   "el ... ms" satırları farkı gösterir.
+
+5. İstersen hızlandırıcıların katkısı: `--arm` (ölçekleme VPAC yerine A53'te) ve `--cpu` (modeller C7x yerine A53'te).
+
+6. Kelime videolarında çok sık "işaret yok" diyorsa: `--yok-kayma 1` (kelimeler daha az kaçırılır, başka hareketler
+   daha sık kelime sanılır; AUTSL'deki etkisi aşağıdaki tabloda).
+
+**Geri gönderilecekler:** ekrandaki son satırlar (doğruluk, kare başına süreler, işlenen FPS) ve `cikti/sonuc.json`;
+4. adımı yaptıysan onun son satırları da.
+
+Bilinen durumlar: VPAC kullanılamazsa uyarı verip ölçeklemeyi A53'te yapar (sonuc.json'a yazılır). AUTSL gibi
+512×512 videolarda ölçekleme hiç gerekmez. İlk çalıştırmada modellerin yüklenmesi birkaç saniye sürer.
+
+## Şimdiki sonuçlar (AUTSL test: eğitimde olmayan 6 işaretçi)
+
+Son model: 3 modelin topluluğu, 200 dönem (dönem sayısı AUTSL val'de seçildi).
+
+| `--yok-kayma` | Doğru kelime (323 klip) | Kelimeye "işaret yok" deme | Başka işarete kelime deme (300 klip) |
+|:---:|:---:|:---:|:---:|
+| 0 (varsayılan) | 0,889 | %9,6 | %14,7 |
+| 1 | 0,935 | %5,0 | %22,3 |
+| 2 | 0,972 | %1,2 | %37,0 |
+
+Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 50/50 aynı karar verdi. Kartta henüz ölçülmedi.
+
+## PC'de (Windows ya da Ubuntu)
+
+```bash
+pip install av==13.1.0 onnxruntime numpy
+python test_et.py benim_testlerim --json sonuc_float.json
+```
+
+Kartın nicemlenmiş modelleriyle tahmin (Ubuntu/WSL, TI ortamı): [docs/BENIOKU.md](docs/BENIOKU.md), "Hızlı test".
+
+## Klasör
+
+| Yol | İçerik |
+|---|---|
+| `kart_tani.py`, `ortak.py`, `tanima.py` | Kartta çalışan kod |
+| `onnx/` | zaman, el ve iskelet modeli (ONNX; girişler NV12). `el_kirpik.onnx`: yalnız `--a53-kirpma` için |
+| `artifacts_16/` | Kart için derlenmiş modeller (TIDL; zaman ve el 16 bit, iskelet 8 bit). Zaman modelinin son katmanı A53'te çalışır |
+| `zaman_modeli.pt`, `siniflar.txt` | Eğitilmiş zaman modeli (PyTorch, 3 tohum; ONNX'te ortalamaları), sınıf sırası |
+| `test_et.py`, `emule_et.py` | PC'de test ve kart taklidi |
+| Diğer `.py` dosyaları | Veri, özellik çıkarma, eğitim, derleme ([docs/BENIOKU.md](docs/BENIOKU.md)) |
+| `benim_testlerim/` | Test videoları buraya (git'e eklenmez, aşağıya bak) |
+
+## Gizlilik
+
+Repo herkese açık. Kendi test videolarınızda yüzünüz var: `benim_testlerim/` içindeki videolar `.gitignore` ile
+dışarıda tutulur, karta USB ya da Drive ile kopyalayın. AUTSL'den hiçbir video, kare ya da özellik bu repoda yoktur
+(lisans: [UCUNCU_TARAF.md](UCUNCU_TARAF.md)).

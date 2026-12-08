@@ -1,0 +1,7 @@
+numGraphNodes=31
+0:subGraphName=subgraph_0
+0:numInputs=2
+0:numOutputs=1
+0:inputIdx=16,19
+0:inDataNames=iskelet,el
+0:outDataNames=/havuz/havuz.1/Flatten_output_0

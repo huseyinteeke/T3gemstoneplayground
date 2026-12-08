@@ -1,5 +1,0 @@
-computer
-drink
-go
-help
-who
