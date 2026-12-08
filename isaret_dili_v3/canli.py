@@ -176,7 +176,11 @@ class SonucSunucusu:
         self.istemci = None
         self.sunucu = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sunucu.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sunucu.bind(("0.0.0.0", port))
+        try:
+            self.sunucu.bind(("0.0.0.0", port))
+        except OSError:
+            raise SystemExit(f"{port} portu kullanımda: eski bir canli.py hâlâ çalışıyor olabilir. Kapatın: "
+                             "sudo pkill -f canli.py") from None
         self.sunucu.listen(1)
         threading.Thread(target=self._kabul, daemon=True).start()
         threading.Thread(target=self._gonder, daemon=True).start()
