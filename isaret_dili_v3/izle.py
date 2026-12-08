@@ -46,6 +46,7 @@ class Sonuclar:
         self.sonuclar = OrderedDict()
         self.son_no = None
         self.bagli = False
+        self.adet = 0                   # gelen sonuç sayısı (tanı için ekranda)
         self.kilit = threading.Lock()
         threading.Thread(target=self._calis, daemon=True).start()
 
@@ -65,7 +66,10 @@ class Sonuclar:
                     for satir in satirlar:
                         r = json.loads(satir)
                         r["varis"] = time.monotonic()
+                        if r.get("t") is not None:      # kartın zaman damgası: gönderilen kare = t x 15
+                            r["i"] = int(round(r["t"] * GONDER_FPS))
                         with self.kilit:
+                            self.adet += 1
                             self.sonuclar[r["i"]] = r
                             self.son_no = r["i"]
                             while len(self.sonuclar) > 300:
@@ -195,6 +199,7 @@ class Gonderici:
         self.gonderilen = OrderedDict()      # numara -> (tam görüntü, yakalanma anı)
         self.kilit = threading.Lock()
         self.hata = None
+        self.son_no = -1
         threading.Thread(target=self._calis, daemon=True).start()
 
     def _calis(self):
@@ -219,6 +224,7 @@ class Gonderici:
             except (BrokenPipeError, OSError, ValueError) as e:     # ValueError: kapanışta kapatılmış boru
                 self.hata = e
                 return
+            self.son_no = no
             no += 1
 
     def al(self, no):
@@ -262,7 +268,7 @@ def main():
     sonuclar = Sonuclar(a.kart, a.sonuc_portu)
     kayit = None
     ayna = bool(a.ayna)
-    gosterilen_no, ekran, son_sonuc_ani = None, None, time.monotonic()
+    gosterilen_no, ekran, son_sonuc_ani, eslesmeyen = None, None, time.monotonic(), None
     varislar, son_j = [], -1
     try:
         while not kamera.bitti:
@@ -276,6 +282,8 @@ def main():
                 varislar.append(r["varis"])
                 varislar = [v for v in varislar if r["varis"] - v < 2.0]
                 eslesen = gonderici.al(r["i"])
+                if eslesen is None:
+                    eslesmeyen = f"sonuc geliyor ama kare eslesmiyor: kart {r['i']}, gonderilen {gonderici.son_no}"
                 if eslesen is not None:
                     goruntu, t_yakala = eslesen
                     son_sonuc_ani = time.monotonic()
@@ -288,7 +296,7 @@ def main():
                 if j != son_j:
                     son_j = j
                     g = cv2.flip(kare, 1) if ayna else kare.copy()
-                    durum = ("kart sonucu gecikiyor / bekleniyor" if sonuclar.bagli else
+                    durum = (eslesmeyen or f"kart sonucu bekleniyor (gelen sonuc: {sonuclar.adet})" if sonuclar.bagli else
                              "kart sonuclarina baglaniliyor (port 5001)")
                     ekran = yazilar(g, None, 0, 0, durum)
                     yeni = True

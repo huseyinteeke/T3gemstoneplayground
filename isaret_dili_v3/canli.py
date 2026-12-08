@@ -134,7 +134,8 @@ class Kaynak:
                 if t + 1e-6 < sonraki:
                     continue                                # 15 FPS'e seçim: bu kare atlanır (seçilmedi)
                 sonraki = sonraki + aralik if t - sonraki < aralik else t + aralik
-                d = (no, ortak._duzlemler(kare))
+                t_akis = round(kare.time - ilk_pts, 4) if kare.time is not None and ilk_pts is not None else None
+                d = ((no, t_akis), ortak._duzlemler(kare))
                 self.cozme_ms.append((time.perf_counter() - t0) * 1000)
                 with self.kosul:
                     if self.gercek_zaman:
@@ -220,7 +221,8 @@ class SonucSunucusu:
 def kare_sonucu(tanici, no, boyut, olasilik, kelime):
     """Bir önceki işlenen karenin (eller ardışık düzende bir kare geriden gelir) iskeleti ve elleri, orijinal
     görüntünün pikselinde."""
-    ileti = {"i": no, "w": boyut[0], "h": boyut[1], "iskelet": None, "eller": [None, None]}
+    no, t_akis = no             # t: akıştaki zaman damgası (ilk kareye göre, s); izle.py kareyi bununla bulur
+    ileti = {"i": no, "t": t_akis, "w": boyut[0], "h": boyut[1], "iskelet": None, "eller": [None, None]}
     if tanici.onceki_iskelet is not None:
         nk, olcek = tanici.onceki_iskelet
         ileti["iskelet"] = [[round(float(x) / olcek, 1), round(float(y) / olcek, 1), round(float(g), 2)]
