@@ -101,7 +101,22 @@ Son model: 3 modelin topluluğu, 200 dönem (dönem sayısı AUTSL val'de seçil
 | 1 | 0,935 | %5,0 | %22,3 |
 | 2 | 0,972 | %1,2 | %37,0 |
 
-Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 50/50 aynı karar verdi. Kartta henüz ölçülmedi.
+Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 50/50 aynı karar verdi.
+
+**Kartta ölçüm (T3 Gemstone O1, 8 Aralık 2026).** AUTSL testinden 80 etiketli klip (kelime başına 3 + 20 işaret
+olmayan; eğitimde olmayan işaretçiler):
+
+| | Kart | PC (float) |
+|---|:---:|:---:|
+| Doğruluk | 72/80 = 0,900 (kelime 53/60, işaret yok 19/20) | 74/80 = 0,925 (55/60, 19/20) |
+| İşlenen kare (`kart_tani.py`, dosya) | 17,6 kare/s | |
+| İşlenen kare (`canli.py`, 38 s'lik video) | 17,2 FPS, atlanan kare 0 | |
+
+Kare başına: ölçekleme (VPAC) 1,7 ms, iskelet (C7x_2) 43 ms, iki el (C7x_1; A53 payı 10 ms) 50 ms; ikisi aynı anda
+çalıştığı için toplam 55 ms. Zaman modeli karar başına 4 ms. El modeli karışık hassasiyetlidir (kırpma ve çıkış
+katmanları 16 bit, gövde 8 bit): tamamı 16 bitte el başına 48 ms ve kare başına 106 ms (8,8 kare/s) idi, doğruluk
+aynı (72/80). Kırpma v2'deki gibi A53'te yapılsaydı kare başına 180 ms olurdu. Ayrıntı:
+[artifacts_deneme/OKUBENI.md](artifacts_deneme/OKUBENI.md); ölçmek için `sudo python3 hiz_olc.py`.
 
 ## PC'de (Windows ya da Ubuntu)
 
