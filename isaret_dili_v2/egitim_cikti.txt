@@ -1,60 +1,61 @@
 B1 {'ozellik': 'v3', 'giris': 'iskelet+el', 'fazlar': [0]}: eğitim havuzu 3378 klip (37 işaretçi), doğrulama 516 (eğitimde), ayrılmış test 443 klip (6 işaretçi)
 eğitim: GPU (NVIDIA GeForce RTX 4060 Laptop GPU), paket 16
-ayrılmış test doğruluğu [son pencere]: 0.856 (379/443)
-ayrılmış test doğruluğu [orta pencere]: 0.840 (372/443)
+ayrılmış test, işaret yok pencerelerinde yanlış alarm (olasılık >= 0,6, diger değil): 0.030; ayna görüntüde doğruluk: 0.637
+ayrılmış test doğruluğu [son pencere]: 0.849 (376/443)
+ayrılmış test doğruluğu [orta pencere]: 0.833 (369/443)
                selam tesekkur     evet    hayir    tamam   yardim ozur_dil hoscakal     anne     baba  arkadas       ev     okul   doktor  hastane  telefon    icmek    yemek    nasil   nerede    diger
-      selam       15        0        0        0        0        0        0        0        0        0        0        0        0        0        0        1        0        0        1        0        0   (15/17)
+      selam       16        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        1   (16/17)
    tesekkur        0       17        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0   (17/17)
        evet        0        0       15        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0   (15/15)
       hayir        0        0        0       15        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        2   (15/17)
-      tamam        0        0        0        0       16        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0   (16/16)
+      tamam        0        0        0        0       15        0        0        0        0        0        0        0        0        0        0        0        0        0        0        1        0   (15/16)
      yardim        0        0        0        0        0       14        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0   (14/14)
-  ozur_dilemek        0        0        0        0        0        0       17        0        0        0        0        0        0        0        0        0        0        0        0        0        0   (17/17)
-   hoscakal        0        0        0        0        0        0        0       16        0        0        0        0        0        0        0        0        1        0        0        0        0   (16/17)
+  ozur_dilemek        0        0        0        0        0        0       14        0        0        0        0        1        0        0        0        0        0        0        0        2        0   (14/17)
+   hoscakal        0        0        0        0        0        0        0       14        0        0        0        0        0        0        0        0        0        0        0        0        3   (14/17)
        anne        0        0        0        0        0        0        0        0       17        0        0        0        0        0        0        0        0        0        0        0        0   (17/17)
-       baba        0        0        0        0        0        0        0        0        0       11        0        0        0        0        0        3        1        1        0        0        0   (11/16)
+       baba        0        0        0        0        0        0        0        0        0       11        0        0        1        0        0        3        0        0        0        0        1   (11/16)
     arkadas        0        0        0        0        0        0        0        0        0        0       15        0        0        0        0        0        0        0        0        0        0   (15/15)
-         ev        0        0        0        0        0        0        2        0        0        0        0       15        0        0        0        0        0        0        0        0        0   (15/17)
-       okul        0        0        0        0        0        0        0        0        0        0        0        0       12        0        0        1        0        0        2        0        2   (12/17)
+         ev        0        0        0        0        0        0        0        0        0        0        0       17        0        0        0        0        0        0        0        0        0   (17/17)
+       okul        1        0        0        0        0        0        0        1        0        1        0        0       10        0        0        0        0        0        2        0        2   (10/17)
      doktor        0        0        0        0        0        0        0        0        0        0        0        0        0       10        0        0        0        0        0        0        0   (10/10)
     hastane        0        0        0        0        0        0        0        0        0        0        0        0        0        0       17        0        0        0        0        0        0   (17/17)
-    telefon        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0       16        0        0        1        0        0   (16/17)
+    telefon        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0       16        0        0        0        0        1   (16/17)
       icmek        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0       16        0        0        0        1   (16/17)
-      yemek        0        0        0        0        0        0        0        0        0        0        0        1        0        0        0        0        0       15        1        0        0   (15/17)
+      yemek        0        0        0        0        0        0        0        0        0        0        0        0        1        0        0        0        0       12        0        0        4   (12/17)
       nasil        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0       16        0        0   (16/16)
      nerede        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0        0       17        0   (17/17)
-      diger        3        0        3        2        1        8        0        2        0        1        2        3        3        3        0        3       11        3        1        1       70   (70/120)
+      diger        2        0        4        2        2       10        0        2        0        1        2        0        2        1        0        5        8        4        0        0       75   (75/120)
 kelime başına doğruluk (test, orta pencere):
-           diger 0.58
+            okul 0.59
+           diger 0.62
             baba 0.69
-            okul 0.71
-           selam 0.88
+           yemek 0.71
+    ozur_dilemek 0.82
+        hoscakal 0.82
            hayir 0.88
-              ev 0.88
-           yemek 0.88
-        hoscakal 0.94
+           tamam 0.94
+           selam 0.94
          telefon 0.94
            icmek 0.94
         tesekkur 1.00
             evet 1.00
-           tamam 1.00
           yardim 1.00
-    ozur_dilemek 1.00
             anne 1.00
          arkadas 1.00
+              ev 1.00
           doktor 1.00
          hastane 1.00
            nasil 1.00
           nerede 1.00
 en çok karışan çiftler (toplam, a->b, b->a):
-  icmek <-> diger: 12 (1, 11)
-  yardim <-> diger: 8 (0, 8)
-  okul <-> diger: 5 (2, 3)
+  yardim <-> diger: 10 (0, 10)
+  icmek <-> diger: 9 (1, 8)
+  yemek <-> diger: 8 (4, 4)
+  telefon <-> diger: 6 (1, 5)
+  hoscakal <-> diger: 5 (3, 2)
+  okul <-> diger: 4 (2, 2)
   hayir <-> diger: 4 (2, 2)
-  yemek <-> diger: 3 (0, 3)
-  telefon <-> diger: 3 (0, 3)
-  selam <-> diger: 3 (0, 3)
-  evet <-> diger: 3 (0, 3)
-  ev <-> diger: 3 (0, 3)
-  doktor <-> diger: 3 (0, 3)
+  evet <-> diger: 4 (0, 4)
+  selam <-> diger: 3 (1, 2)
+  baba <-> telefon: 3 (3, 0)
 kaydedildi: zaman_modeli.pt

@@ -211,8 +211,76 @@ def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, yerlesim=False):
     return model.eval()
 
 
+def ayna_sirasi():
+    """Yatay çevirme için özellik sıraları ve x işaretleri: iskelet [P] (ortak.iskelet_ayna ile aynı) ve el [E]
+    (sol ve sağ el yer değiştirir; elin 20 noktasının x'i işaret değiştirir: kırpma önkola göre döndürüldüğü için
+    aynalı görüntüde el noktaları kırpmanın içinde yatay çevrilir)."""
+    isk_sira, isk_isaret = np.arange(P), np.ones(P, np.float32)
+    for n, kaynak in enumerate(ortak.AYNA):
+        isk_sira[3 * n:3 * n + 3] = np.arange(3 * kaynak, 3 * kaynak + 3)
+        isk_isaret[3 * n] = -1
+    EO = ortak.EL_OZ
+    el_sira = np.concatenate([np.arange(EO, 2 * EO), np.arange(0, EO)])
+    el_isaret = np.ones(2 * EO, np.float32)
+    for h in range(2):
+        el_isaret[h * EO:h * EO + 40:2] = -1
+    return isk_sira, isk_isaret, el_sira, el_isaret
+
+
+def ayna_ozellik(isk, el):
+    """[..., P], [..., E] özelliklerinin yatay çevrilmiş hali (numpy)."""
+    a, b, c, d = ayna_sirasi()
+    return isk[..., a] * b, el[..., c] * d
+
+
+def isaretsiz_pencereler(klipler, adet, rng):
+    """"İşaret yok" pencereleri [(iskelet [P,N,1], el [E,N,1]), ...]: yarısı duruk (klibin ilk ya da son karesi N kez;
+    kişi kıpırdamadan duruyor), yarısı geçiş (bir klibin son 3-8 karesi + başka bir klibin başı; işaret bitmiş ya da
+    henüz başlamamış). Canlıda pencerelerin çoğu böyledir; AUTSL kliplerinin hepsinde ise bir işaret vardır."""
+    cikti = []
+    for n in range(adet):
+        if n % 2 == 0:
+            i, e = klipler[int(rng.integers(len(klipler)))]["fazlar"][0]
+            f = 0 if rng.random() < 0.5 else len(i) - 1
+            cikti.append((np.repeat(i[f:f + 1], N, 0).T[:, :, None], np.repeat(e[f:f + 1], N, 0).T[:, :, None]))
+        else:
+            a, b = rng.choice(len(klipler), 2, replace=False)
+            ia, ea = klipler[a]["fazlar"][0]
+            ib, eb = klipler[b]["fazlar"][0]
+            m = int(min(rng.integers(3, 9), len(ia)))
+            sb = np.minimum(np.arange(N - m), len(ib) - 1)
+            I = np.concatenate([ia[len(ia) - m:], ib[sb]])
+            E_ = np.concatenate([ea[len(ea) - m:], eb[sb]])
+            cikti.append((I.T[:, :, None].copy(), E_.T[:, :, None].copy()))
+    return cikti
+
+
+@torch.no_grad()
+def yanlis_alarm(model, klipler, adet=600, esik=0.6, tohum=0):
+    """İşaret yok pencerelerinde canlıda kelime yazılma oranı: en olası sınıf "diger" değil ve olasılık >= esik."""
+    pen = isaretsiz_pencereler(klipler, adet, np.random.default_rng(tohum))
+    xi = torch.from_numpy(np.stack([p[0] for p in pen])).float()
+    xe = torch.from_numpy(np.stack([p[1] for p in pen])).float()
+    p = torch.softmax(model(xi, xe), 1).numpy()
+    d = KELIMELER.index("diger") if "diger" in KELIMELER else -1
+    return float(((p.argmax(1) != d) & (p.max(1) >= esik)).mean())
+
+
+@torch.no_grad()
+def ayna_dogruluk(model, klipler):
+    """Yatay çevrilmiş kliplerde doğruluk (orta pencere): ayna kameraya ve solak işaretçiye dayanıklılık."""
+    dogru = 0
+    for k in klipler:
+        i, e = k["fazlar"][0]
+        i, e = ayna_ozellik(i, e)
+        b = ortak.orta_baslangic(len(i))
+        p = model(torch.from_numpy(ortak.pencere_al(i, b)[None]).float(), torch.from_numpy(ortak.pencere_al(e, b)[None]).float())
+        dogru += int(p.argmax(1)[0]) == k["etiket"]
+    return dogru / max(1, len(klipler))
+
+
 def egit_gpu(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, yerlesim=False, paket=16, cihaz="cuda",
-             model_ayar=None):
+             model_ayar=None, isaretsiz=0.0, ayna=False, el_dusurme=0.0):
     """egit()'in GPU sürümü (B1: iskelet + el, faz 0): bütün kliplerin kareleri bir kez GPU'ya konur, pencereler
     toplu kesilir (ortak.pencere_al ile aynı kural: sınırların dışı ilk/son karenin tekrarı). Çoğaltmalar egit() ile
     aynı: başlangıç ±KAYMA (ya da --yerlesim), sıfır olmayan özelliklere gürültü. Model aynı, ONNX'e aynı çıkar."""
@@ -228,6 +296,10 @@ def egit_gpu(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, yerlesim=False, 
     Y = torch.tensor([k["etiket"] for k in klipler], device=cihaz)
     orta = torch.clamp((T - N) // 2, min=0)
     ar = torch.arange(N, device=cihaz)
+    DIGER = KELIMELER.index("diger") if "diger" in KELIMELER else None
+    if isaretsiz > 0 and DIGER is None:
+        raise SystemExit('--isaretsiz için KELIMELER\'de "diger" sınıfı gerekir')
+    a_isk, a_iskx, a_el, a_elx = (torch.from_numpy(x).to(cihaz) for x in ayna_sirasi())
 
     model = ortak.ZamanModeli(len(KELIMELER), giris=ayar["giris"], **(model_ayar or {})).to(cihaz)
     opt = torch.optim.SGD(model.parameters(), lr=0.01 * paket / 16, momentum=0.9, weight_decay=1e-4)
@@ -247,11 +319,40 @@ def egit_gpu(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, yerlesim=False, 
                 bas = orta[j] + torch.randint(-KAYMA, KAYMA + 1, (len(j),), device=cihaz, generator=g)
                 bas = torch.minimum(bas.clamp(min=0), (t - N).clamp(min=0))
             idx = ofs[j, None] + torch.minimum((bas[:, None] + ar).clamp(min=0), (t - 1)[:, None])   # [B, N]
+            yb = Y[j]
+            k_neg = int(round(isaretsiz * len(j)))
+            if k_neg:     # "işaret yok" pencereleri (diger): duruk ya da geçiş; bkz. isaretsiz_pencereler
+                ca = torch.randint(0, len(klipler), (k_neg,), device=cihaz, generator=g)
+                cb = torch.randint(0, len(klipler), (k_neg,), device=cihaz, generator=g)
+                ta, tb = T[ca], T[cb]
+                duruk = torch.rand(k_neg, device=cihaz, generator=g) < 0.5
+                kare = torch.where(torch.rand(k_neg, device=cihaz, generator=g) < 0.5, torch.zeros_like(ta), ta - 1)
+                m = torch.minimum(torch.randint(3, 9, (k_neg,), device=cihaz, generator=g), ta)
+                gecis = torch.where(ar[None] < m[:, None], ofs[ca, None] + ta[:, None] - m[:, None] + ar[None],
+                                    ofs[cb, None] + torch.minimum(ar[None] - m[:, None], (tb - 1)[:, None]))
+                neg = torch.where(duruk[:, None], (ofs[ca] + kare)[:, None].expand(-1, N), gecis)
+                idx = torch.cat([idx, neg])
+                yb = torch.cat([yb, torch.full((k_neg,), DIGER, device=cihaz)])
             xi, xe = ISK[idx], EL[idx]                                                              # [B, N, D]
+            if ayna:      # pencerelerin yarısı yatay çevrilir (ayna kamera, solak işaretçi)
+                c = torch.rand(len(idx), device=cihaz, generator=g) < 0.5
+                xi = torch.where(c[:, None, None], xi[..., a_isk] * a_iskx, xi)
+                xe = torch.where(c[:, None, None], xe[..., a_el] * a_elx, xe)
+            if el_dusurme > 0:   # el modeli eli kaçırır (yüz önü, eller birleşik): bir aralıkta bir ya da iki el sıfır
+                B = len(idx)
+                c = torch.rand(B, device=cihaz, generator=g) < el_dusurme
+                uz = torch.randint(2, N + 1, (B,), device=cihaz, generator=g)
+                b0 = (torch.rand(B, device=cihaz, generator=g) * (N - uz + 1)).long()
+                aralik = (ar[None] >= b0[:, None]) & (ar[None] < (b0 + uz)[:, None])            # [B, N]
+                hangi = torch.randint(0, 3, (B,), device=cihaz, generator=g)                    # 0 sol, 1 sağ, 2 ikisi
+                el_m = torch.stack([hangi != 1, hangi != 0], 1)                                   # [B, 2]
+                el_m = el_m[:, :, None].expand(-1, -1, ortak.EL_OZ).reshape(B, 1, 2 * ortak.EL_OZ)
+                sil = c[:, None, None] & aralik[..., None] & el_m
+                xe = xe.masked_fill(sil, 0.0)
             xi = xi + torch.randn(xi.shape, device=cihaz, generator=g) * gurultu * (xi != 0)
             xe = xe + torch.randn(xe.shape, device=cihaz, generator=g) * gurultu * (xe != 0)
             cikti = model(xi.permute(0, 2, 1)[..., None], xe.permute(0, 2, 1)[..., None])            # [B, D, N, 1]
-            kayip = kayip_f(cikti, Y[j])
+            kayip = kayip_f(cikti, yb)
             opt.zero_grad()
             kayip.backward()
             opt.step()
@@ -352,6 +453,11 @@ def main():
     ap.add_argument("--el-gizli", type=int, default=32)
     ap.add_argument("--gizli", type=int, default=128)
     ap.add_argument("--birakma", type=float, default=0.3)
+    ap.add_argument("--isaretsiz", type=float, default=0.0,
+                    help='paket başına eklenen "işaret yok" penceresi oranı (diger etiketli; ör. 0.25)')
+    ap.add_argument("--ayna", action="store_true", help="eğitimde pencerelerin yarısını yatay çevir")
+    ap.add_argument("--el-dusurme", type=float, default=0.0,
+                    help="eğitim pencerelerinin bu oranında bir aralıkta bir/iki eli sil (el modelinin kaçırması)")
     a = ap.parse_args()
     torch.set_num_threads(1)        # küçük model: tek iş parçacığı en hızlısı (çok iş parçacığı birbirini bekler)
     haric = set(json.load(open(a.haric))) if a.haric else set()
@@ -372,13 +478,14 @@ def main():
     print("eğitim:", f"GPU ({torch.cuda.get_device_name(0)}), paket {a.paket}" if gpu else "CPU", flush=True)
     if gpu:
         model = egit_gpu(havuz, ayar, a.tohum, donem=a.donem, yerlesim=a.yerlesim, paket=a.paket,
-                         model_ayar=model_ayar)
+                         model_ayar=model_ayar, isaretsiz=a.isaretsiz, ayna=a.ayna,
+                         el_dusurme=a.el_dusurme)
     else:
-        if model_ayar != VARSAYILAN_MODEL:
-            raise SystemExit("model boyutu ayarları yalnız GPU yolunda")
+        if model_ayar != VARSAYILAN_MODEL or a.isaretsiz or a.ayna or a.el_dusurme:
+            raise SystemExit("model boyutu, --isaretsiz, --ayna ve --el-dusurme yalnız GPU yolunda")
         model = egit(havuz, ayar, a.tohum, donem=a.donem, yerlesim=a.yerlesim)
     rapor = {"deney": a.deney, "val_egitime": a.val_egitime, "yerlesim": a.yerlesim, "donem": a.donem,
-             "tohum": a.tohum, "model_ayar": model_ayar, "paket": a.paket if gpu else 16, "cihaz": "gpu" if gpu else "cpu",
+             "tohum": a.tohum, "model_ayar": model_ayar, "isaretsiz": a.isaretsiz, "ayna": a.ayna, "el_dusurme": a.el_dusurme, "paket": a.paket if gpu else 16, "cihaz": "gpu" if gpu else "cpu",
              "siniflar": KELIMELER, "egitim_klip": len(havuz)}
     if dogrulama and not a.val_egitime:
         gv = np.array([k["etiket"] for k in dogrulama])
@@ -387,6 +494,11 @@ def main():
             rapor[f"dogrulama_{kip}"] = float((pv == gv).mean())
             print(f"doğrulama (val) doğruluğu [{kip} pencere]: {(pv == gv).mean():.3f} ({(pv == gv).sum()}/{len(gv)})")
     g = np.array([k["etiket"] for k in test])
+    if test:
+        rapor["test_yanlis_alarm"] = yanlis_alarm(model, test)
+        rapor["test_ayna"] = ayna_dogruluk(model, test)
+        print(f"ayrılmış test, işaret yok pencerelerinde yanlış alarm (olasılık >= 0,6, diger değil): "
+              f"{rapor['test_yanlis_alarm']:.3f}; ayna görüntüde doğruluk: {rapor['test_ayna']:.3f}")
     for kip in ("son", "orta"):                           # "orta" (kartın dosya kipi) en son: matris onun
         p = tahmin(model, test, ayar, kip=kip).argmax(1)
         rapor[f"test_{kip}"] = float((p == g).mean())
