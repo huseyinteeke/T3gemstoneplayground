@@ -3,6 +3,10 @@
 # modeli son 32 kareye (2,1 s) saniyede 5 kez bakar; son 3 kararın ortalaması bir kelimede eşiği geçince kelime
 # ekrana yazılır. Aynı kelime, arada "işaret yok" olmadan tekrar yazılmaz.
 #
+# Görüntülü izleme: MacBook'ta izle.py kamerayı açar, karta gönderir ve karttan gelen sonuçları (iskelet, el kutuları
+# ve noktaları, o anki tahmin) kendi görüntüsünün üzerine çizer. Sonuçlar 5001 portundan gönderilir (--sonuc-portu).
+# Ağ akışı bitince canli.py yeni bağlantıyı bekler: izle.py yeniden başlatılabilir.
+#
 # Kaynaklar:
 #   tcp://0.0.0.0:5000?listen=1    ağdan akış (MacBook kamerası; MacBook'taki komut aşağıda). Önce kartta başlat.
 #   /dev/video0                    karta takılı USB kamera (V4L2)
@@ -24,6 +28,7 @@
 
 import argparse
 import collections
+import json
 import os
 import sys
 import threading
@@ -69,6 +74,7 @@ class Kaynak:
             self.kap = av.open(adres)
         self.akis = self.kap.streams.video[0]
         self.akis.thread_type = "AUTO"
+        self.fps = float(self.akis.average_rate or self.akis.guessed_rate or 30)
         self.kosul = threading.Condition()
         self.kuyruk = collections.deque()
         self.bitti = False
@@ -78,10 +84,17 @@ class Kaynak:
 
     def _calis(self):
         aralik = 1.0 / ortak.HEDEF_FPS
-        sonraki, t_bas, ilk = None, time.monotonic(), None
+        sonraki, t_bas, ilk, ilk_pts = None, time.monotonic(), None, None
         try:
-            for kare in self.kap.decode(self.akis):
+            for j, kare in enumerate(self.kap.decode(self.akis)):
                 t0 = time.perf_counter()
+                # Kare numarası (gönderenin sırası; izle.py sonuçları bununla kendi karesine eşler): zaman damgasından,
+                # yoksa çözme sırasından
+                if kare.time is not None:
+                    ilk_pts = kare.time if ilk_pts is None else ilk_pts
+                    no = int(round((kare.time - ilk_pts) * self.fps))
+                else:
+                    no = j
                 if self.canli:
                     t = time.monotonic()                    # canlıda kareler geldiği anda: duvar saati
                 else:
@@ -97,7 +110,7 @@ class Kaynak:
                 if t + 1e-6 < sonraki:
                     continue                                # 15 FPS'e seçim: bu kare atlanır (seçilmedi)
                 sonraki = sonraki + aralik if t - sonraki < aralik else t + aralik
-                d = ortak._duzlemler(kare)
+                d = (no, ortak._duzlemler(kare))
                 self.cozme_ms.append((time.perf_counter() - t0) * 1000)
                 with self.kosul:
                     if self.gercek_zaman:
@@ -126,6 +139,79 @@ class Kaynak:
             return d
 
 
+class SonucSunucusu:
+    """Her işlenen karenin sonucunu (iskelet, eller, olasılıklar) bağlanan izleyiciye (izle.py) JSON satırı olarak
+    gönderir. İzleyici yoksa ya da yavaşsa sonuç atılır: işleme hiç beklemez."""
+
+    def __init__(self, port):
+        import queue
+        import socket
+        self.kuyruk = queue.Queue(maxsize=60)
+        self.istemci = None
+        self.sunucu = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sunucu.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sunucu.bind(("0.0.0.0", port))
+        self.sunucu.listen(1)
+        threading.Thread(target=self._kabul, daemon=True).start()
+        threading.Thread(target=self._gonder, daemon=True).start()
+
+    def _kabul(self):
+        while True:
+            istemci, adres = self.sunucu.accept()
+            istemci.setsockopt(__import__("socket").IPPROTO_TCP, __import__("socket").TCP_NODELAY, 1)
+            if self.istemci is not None:
+                try:
+                    self.istemci.close()
+                except OSError:
+                    pass
+            self.istemci = istemci
+            print(f"\rİzleyici bağlandı: {adres[0]}" + " " * 40, flush=True)
+
+    def _gonder(self):
+        while True:
+            satir = self.kuyruk.get()
+            istemci = self.istemci
+            if istemci is None:
+                continue
+            try:
+                istemci.sendall(satir)
+            except OSError:
+                self.istemci = None
+
+    def koy(self, ileti):
+        if self.istemci is None:
+            return
+        try:
+            self.kuyruk.put_nowait((json.dumps(ileti, separators=(",", ":")) + "\n").encode())
+        except Exception:                                   # noqa: BLE001  kuyruk dolu: izleyici yetişemiyor
+            pass
+
+
+def kare_sonucu(tanici, no, boyut, olasilik, kelime):
+    """Bir önceki işlenen karenin (eller ardışık düzende bir kare geriden gelir) iskeleti ve elleri, orijinal
+    görüntünün pikselinde."""
+    ileti = {"i": no, "w": boyut[0], "h": boyut[1], "iskelet": None, "eller": [None, None]}
+    if tanici.onceki_iskelet is not None:
+        nk, olcek = tanici.onceki_iskelet
+        ileti["iskelet"] = [[round(float(x) / olcek, 1), round(float(y) / olcek, 1), round(float(g), 2)]
+                            for x, y, g in nk]
+        for i, el in enumerate(tanici.son_eller[:2]):
+            if el is None:
+                continue
+            kutu, n, var = el
+            e = {"k": [round(kutu[0] / olcek, 1), round(kutu[1] / olcek, 1), round(kutu[2] / olcek, 1)],
+                 "var": round(var, 2), "n": None}
+            if var >= ortak.EL_VAR_ESIK:
+                e["n"] = [[round(float(x) / olcek, 1), round(float(y) / olcek, 1)]
+                          for x, y in ortak.el_noktalari_giriste(kutu, n)]
+            ileti["eller"][i] = e
+    if olasilik is not None:
+        ilk = np.argsort(-olasilik)[:3]
+        ileti["p"] = [[KELIMELER[int(k)], round(float(olasilik[k]), 3)] for k in ilk]
+    ileti["kelime"] = kelime
+    return ileti
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("kaynak", help='"tcp://0.0.0.0:5000?listen=1", /dev/video0 ya da video dosyası')
@@ -140,6 +226,8 @@ def main():
     ap.add_argument("--kayit", default=None, help="kararların yazılacağı CSV")
     ap.add_argument("--gercek-zaman", action="store_true", help="dosyayı kamera hızında oynat (kare atlanabilir)")
     ap.add_argument("--kamera-boyutu", default=None, help="USB kamera için, ör. 1280x720")
+    ap.add_argument("--sonuc-portu", type=int, default=5001,
+                    help="izle.py'nin bağlanıp sonuçları (iskelet, eller, tahmin) aldığı port; 0: kapalı")
     a = ap.parse_args()
 
     tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma)
@@ -149,6 +237,8 @@ def main():
             olcekleyici = kart_tani.VpacOlcekleyici()
         except Exception as e:                              # noqa: BLE001
             print(f"UYARI: VPAC kullanılamadı, ölçekleme A53'te: {e}", flush=True)
+    sunucu = SonucSunucusu(a.sonuc_portu) if a.sonuc_portu else None
+    yeniden = a.kaynak.startswith("tcp:") and "listen=1" in a.kaynak  # akış bitince yeniden beklenir
     kaynak = Kaynak(a.kaynak, gercek_zaman=True if a.gercek_zaman else None, kamera_boyutu=a.kamera_boyutu)
     print(f"Modeller: {'A53 (float)' if a.cpu else 'C7x (TIDL)'}; ölçekleme: {olcekleyici.ad}; "
           f"{ortak.HEDEF_FPS:g} FPS işlenir; pencere {N} kare ({N / ortak.HEDEF_FPS:.1f} s). Çıkış: Ctrl+C", flush=True)
@@ -159,15 +249,30 @@ def main():
     if kayit:
         kayit.write("saniye,sinif,olasilik\n")
     son_yazilan, n, t_bas, t_durum = None, 0, time.monotonic(), time.monotonic()
-    kare_ms, zaman_ms, soylenen = [], [], []
+    kare_ms, zaman_ms, soylenen, atlanan = [], [], [], 0
+    p, onceki_no = None, None
     try:
         while True:
-            yuv = kaynak.al()
-            if yuv is None:
-                break
+            al = kaynak.al()
+            if al is None:
+                if not yeniden:
+                    break
+                atlanan += kaynak.atlanan
+                print("\nAkış bitti; yeni bağlantı bekleniyor (çıkış: Ctrl+C)", flush=True)
+                tanici.sifirla()
+                gecmis.clear()
+                son_yazilan, onceki_no, p = None, None, None
+                kaynak = Kaynak(a.kaynak)
+                continue
+            no, yuv = al
             t1 = time.perf_counter()
+            tanici.onceki_iskelet = tanici.son_iskelet
             tanici.kare(*olcekleyici(yuv))
             kare_ms.append((time.perf_counter() - t1) * 1000)
+            if sunucu and onceki_no is not None:     # önceki karenin elleri şimdi bitti: o karenin sonucu
+                sunucu.koy(kare_sonucu(tanici, onceki_no, (yuv[0].shape[1], yuv[0].shape[0]), p,
+                                       KELIMELER[son_yazilan] if son_yazilan is not None else None))
+            onceki_no = no
             n += 1
             fazla = len(tanici.el_ozellikleri) - 2 * N               # bellek: yalnız son pencereler tutulur
             if fazla > 0:
@@ -196,22 +301,23 @@ def main():
                 t_durum = time.monotonic()
                 fps = n / max(1e-6, time.monotonic() - t_bas)
                 print(f"\r  şu an: {GOSTER.get(KELIMELER[k], KELIMELER[k])} {p[k]:.2f} | işlenen {fps:.1f} FPS, "
-                      f"atlanan {kaynak.atlanan}   ", end="", flush=True)
+                      f"atlanan {atlanan + kaynak.atlanan}   ", end="", flush=True)
     except KeyboardInterrupt:
         pass
     sure = time.monotonic() - t_bas
+    atlanan += kaynak.atlanan
     olcekleyici.kapat()
     if kayit:
         kayit.close()
     s = np.array(tanici.sureler) if tanici.sureler else np.zeros((1, 4))
     print(f"\n\n{n} kare, {sure:.0f} s: işlenen {n / max(sure, 1e-6):.1f} FPS (hedef {ortak.HEDEF_FPS:g}); "
-          f"yetişilemeyip atlanan {kaynak.atlanan} kare")
+          f"yetişilemeyip atlanan {atlanan} kare")
     if kare_ms:
         print(f"Kare başına: iskelet (C7x_2) {s[:, 0].mean():.1f} ms, el (iki el) {s[:, 1].mean():.1f} ms (A53 payı "
               f"{s[:, 3].mean():.1f} ms), ölçekleme + modeller {np.mean(kare_ms):.1f} ms (p95 "
               f"{np.percentile(kare_ms, 95):.1f}); çözme {np.mean(kaynak.cozme_ms):.1f} ms (ayrı iş parçacığında); "
               f"zaman modeli {np.mean(zaman_ms) if zaman_ms else 0:.2f} ms/karar")
-    if kaynak.atlanan > 0.1 * max(n, 1):
+    if atlanan > 0.1 * max(n, 1):
         print("UYARI: işleme 15 FPS'e yetişemedi; pencere 2,1 saniyeden uzun zamanı kapsar, doğruluk düşebilir.")
     print("Söylenen kelimeler:", ", ".join(GOSTER.get(x, x) for x in soylenen) or "yok")
 

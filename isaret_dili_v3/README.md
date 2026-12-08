@@ -54,31 +54,35 @@ Bilinen durumlar: VPAC kullanılamazsa uyarı verip ölçeklemeyi A53'te yapar (
 
 ## Canlı test (MacBook kamerası → kart)
 
-`canli.py` kameradan gelen görüntüyü kesintisiz işler: son 2,1 saniyeye saniyede 5 kez bakar ve tanıdığı kelimeyi
-ekrana `▶ KELİME (olasılık)` diye yazar. Aynı kelime, arada "işaret yok" olmadan tekrar yazılmaz.
+`canli.py` kameradan gelen görüntüyü kesintisiz işler: son 2,1 saniyeye saniyede 5 kez bakar. MacBook'taki
+`izle.py` kamerayı açar, görüntüyü karta gönderir ve kartın sonuçlarını kendi görüntünün üzerine çizer: iskelet
+noktaları (sarı), el kırpma kutuları ve el noktaları (mavi: sol, yeşil: sağ el; ince kutu: el bulunamadı), o anki
+ilk 3 tahmin ve tanınan son kelime. Çizimler tam o karenin üzerindedir; görüntü gecikme kadar (ekranda yazar)
+geriden gelir.
 
-1. Kartın IP adresini öğren (kartta `hostname -I`). MacBook ile kart aynı ağda olsun.
-2. MacBook'ta bir kez: `brew install ffmpeg`.
+1. Kartın adresini öğren (kartta `hostname -I`, ör. `192.168.1.245`). MacBook ile kart aynı ağda olsun.
+2. MacBook'ta bir kez: `brew install ffmpeg` ve `pip3 install opencv-python numpy`; `izle.py`'yi MacBook'a al
+   (repoyu klonla ya da yalnız bu dosyayı indir).
 3. **Önce kartta** başlat, "Akış bekleniyor" yazısını bekle:
 
    ```bash
    sudo python3 canli.py "tcp://0.0.0.0:5000?listen=1"
    ```
 
-4. Sonra MacBook'ta (Terminal; `KART_IP` yerine 1. adımdaki adres):
+4. Sonra MacBook'ta (Terminal; adres kartınki):
 
    ```bash
-   ffmpeg -f avfoundation -framerate 30 -video_size 1280x720 -i "0:none" -c:v libx264 -preset ultrafast -tune zerolatency -g 15 -b:v 3M -f mpegts "tcp://KART_IP:5000"
+   python3 izle.py 192.168.1.245
    ```
 
-   macOS kamera izni sorarsa Terminal'e izin ver ve komutu tekrar çalıştır. Kartta saniyede bir durum satırı
-   (işlenen FPS, şu anki en olası sınıf) görünür. Belden yukarısı ve iki el kadrajda olsun; işaretler arasında
-   elleri indir.
+   macOS kamera izni sorarsa Terminal'e izin ver ve komutu tekrar çalıştır. Pencerede `q`: çıkış, `a`: ayna
+   aç/kapa. `izle.py` kapanınca kartta `canli.py` yeni bağlantıyı bekler; yeniden başlatmak gerekmez.
 5. Bitirince kartta Ctrl+C. Son satırlar işlenen FPS'i, yetişilemeyip atlanan kareleri ve kare başına süreleri
    yazar: **bunları geri gönder.**
 
-Ayarlar: kelimeler sık kaçırılıyorsa `--yok-kayma 1`; yanlış kelime çok çıkıyorsa `--esik 0.7`. Kararları dosyaya
-yazmak için `--kayit cikti/canli.csv`. Karta takılı USB kamerayla: `sudo python3 canli.py /dev/video0`.
+Ayarlar: kelimeler sık kaçırılıyorsa kartta `--yok-kayma 1`; yanlış kelime çok çıkıyorsa `--esik 0.7`. Kart 15
+FPS'e yetişemezse MacBook'ta `--boyut 640x480`. Çizimli kayıt için `izle.py ... --kaydet izleme.mp4`. Karta takılı
+USB kamerayla (çizim olmadan): `sudo python3 canli.py /dev/video0`.
 
 ## Şimdiki sonuçlar (AUTSL test: eğitimde olmayan 6 işaretçi)
 
@@ -106,6 +110,7 @@ Kartın nicemlenmiş modelleriyle tahmin (Ubuntu/WSL, TI ortamı): [docs/BENIOKU
 | Yol | İçerik |
 |---|---|
 | `kart_tani.py`, `canli.py`, `ortak.py`, `tanima.py` | Kartta çalışan kod (`canli.py`: kameradan canlı tanıma) |
+| `izle.py` | MacBook'ta: kamerayı karta gönderir, kartın sonuçlarını görüntünün üzerine çizer |
 | `onnx/` | zaman, el ve iskelet modeli (ONNX; girişler NV12). `el_kirpik.onnx`: yalnız `--a53-kirpma` için |
 | `artifacts_16/` | Kart için derlenmiş modeller (TIDL; zaman ve el 16 bit, iskelet 8 bit). Zaman modelinin son katmanı A53'te çalışır |
 | `zaman_modeli.pt`, `siniflar.txt` | Eğitilmiş zaman modeli (PyTorch, 3 tohum; ONNX'te ortalamaları), sınıf sırası |

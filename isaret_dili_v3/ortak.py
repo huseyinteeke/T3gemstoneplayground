@@ -373,6 +373,19 @@ def el_kirpma(kutu, adim_derece=None):
                 devrik=k % 2, fark=float(aci - tq))
 
 
+def el_noktalari_giriste(kutu, noktalar, adim_derece=None):
+    """El modelinin noktalarını (21 x (x, y, ...), 224'lük kırpmanın pikselinde) iskelet girişinin (640) pikseline
+    çevirir: el_kirpma'daki eşlemenin aynısı (x, y) = R (u, v) + t. Görselleştirme için."""
+    adim_derece = EL_DONUS if adim_derece is None else adim_derece
+    cx, cy, kenar, aci = kutu
+    tq = np.round(aci / np.deg2rad(adim_derece)) * np.deg2rad(adim_derece) if adim_derece else 0.0
+    k = int(np.round(tq / (np.pi / 2))) % 4
+    c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][k]
+    R = np.array([[c, -s], [s, c]], np.float64) * (kenar / EL)
+    t = np.array([cx, cy]) - R @ np.array([EL / 2 - 0.5, EL / 2 - 0.5])
+    return np.asarray(noktalar, np.float64).reshape(-1, 3)[:, :2] @ R.T + t
+
+
 def _yogun(eksen, n_giris):
     """_eksen çıktısından yoğun ağırlık matrisi [n_cikis, n_giris]."""
     i0, w0, i1, w1 = eksen

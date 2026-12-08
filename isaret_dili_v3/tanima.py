@@ -113,6 +113,8 @@ class Tanici:
 
     def sifirla(self):
         self.iskeletler, self.el_ozellikleri = [], []
+        self.son_iskelet = None         # son karenin iskeleti (görselleştirme): (noktalar [11,3] 640'lık giriş, ölçek)
+        self.son_eller = []             # ellerin son işlenen karesi: [(kutu, noktalar [21,3] kırpmada, var) | None]
         self.izleyici = ortak.IskeletIzleyici()
         self.bekleyen = None            # ardışık düzen: iskeleti hesaplanmış, elleri işlenmemiş kare
 
@@ -154,10 +156,11 @@ class Tanici:
         model_ms = 0.0
         Y, UV, noktalar = self.bekleyen
         self.bekleyen = None
-        oz = []
+        oz, self.son_eller = [], []
         for kutu in (ortak.el_kutulari(noktalar) if noktalar is not None else (None, None)):
             if kutu is None:
                 oz.append(np.zeros(ortak.EL_OZ, np.float32))
+                self.son_eller.append(None)
                 continue
             if self.kirpma_turu == "a53":     # v2: tam açıyla döndürülmüş kırpma A53'te (karşılaştırma için)
                 y, uv = ortak.el_kirp_a53(Y[0, 0], UV[0], kutu)
@@ -169,6 +172,7 @@ class Tanici:
                                         lambda: b"el" + Y.tobytes() + UV.tobytes() + np.array(kutu).tobytes())
             model_ms += ms
             oz.append(ortak.el_ozelligi(n, float(np.ravel(v)[0]), fark))
+            self.son_eller.append((kutu, np.asarray(n, np.float32).reshape(21, 3), float(np.ravel(v)[0])))
         self.el_ozellikleri.append(np.concatenate(oz))
         toplam = (time.perf_counter() - t) * 1000
         return toplam, max(0.0, toplam - model_ms)
@@ -190,7 +194,9 @@ class Tanici:
             noktalar, kutu = ortak.ham_noktalar(kisi, olcek)
             oz = self.izleyici.adim(noktalar, kutu)
             noktalar640 = ortak.ham_noktalar(kisi, 1.0)[0]
+            self.son_iskelet = (noktalar640, olcek)
         else:
+            self.son_iskelet = None
             oz = self.izleyici.adim(None, None)
         if self.eller:
             self.bekleyen = (Y, UV, noktalar640)
