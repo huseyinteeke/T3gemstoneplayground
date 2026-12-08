@@ -11,7 +11,7 @@
 [35;1m============================== [Version Summary] ==============================
 
 [0m-------------------------------------------------------------------------------
-|          TIDL Tools Version          |              [32;1m11_00_08_00[0m             |
+|          TIDL Tools Version          |              [32;1m11_00_06_00[0m             |
 -------------------------------------------------------------------------------
 |         C7x Firmware Version         |              [32;1m11_00_00_00[0m             |
 -------------------------------------------------------------------------------
@@ -31,7 +31,7 @@
 | C7x                     |                      10 |                       1 |
 | CPU                     |                       0 |                       x |
 -------------------------------------------------------------------------------
-/home/husey/edgeai-tidl-tools/tools/AM67A/tidl_tools/tidl_graphVisualiser_runtimes.out: error while loading shared libraries: libcgraph.so.6: cannot open shared object file: No such file or directory
+/home/husey/tidl_tools_am67a_1106/tidl_tools/tidl_graphVisualiser_runtimes.out: error while loading shared libraries: libcgraph.so.6: cannot open shared object file: No such file or directory
 [33m[TIDL Import]  WARNING: System command failed with return code : 32512. Skipping Runtimes GraphViz.[0m
 [35;1m============================= [Parsing Completed] =============================
 
@@ -53,14 +53,56 @@ Total nodes in subgraph: 13
 
 [35;1m=================== [Optimization for subgraph_0 Completed] ===================
 
-[0m/home/husey/edgeai-tidl-tools/tools/AM67A/tidl_tools/tidl_graphVisualiser.out: error while loading shared libraries: libcgraph.so.6: cannot open shared object file: No such file or directory
+[0m/home/husey/tidl_tools_am67a_1106/tidl_tools/tidl_graphVisualiser.out: error while loading shared libraries: libcgraph.so.6: cannot open shared object file: No such file or directory
 [33m[TIDL Import]  WARNING: System command failed with return code : 32512. Skipping Graph Visualization.[0m
 The soft limit is 10240
 The hard limit is 10240
 MEM: Init ... !!!
 MEM: Init ... Done !!!
- 0.0s:  VX_ZONE_INFO: Globally Enabled VX_ZONE_ERROR
- 0.18s:  VX_ZONE_INFO: Globally Enabled VX_ZONE_WARNING
+ 0.0s:  VX_ZONE_INFO: Globally Enabled VX_ZONE_INFO
+ 0.6s:  VX_ZONE_INFO: Globally Enabled VX_ZONE_ERROR
+ 0.7s:  VX_ZONE_INFO: Globally Enabled VX_ZONE_WARNING
+ 0.129s:  VX_ZONE_INFO: [ownAddTargetKernelInternal:189] registered kernel vx_tutorial_graph.phase_rgb on target DSP_C7-1
+ 0.140s:  VX_ZONE_INFO: [ownAddTargetKernelInternal:189] registered kernel vx_tutorial_graph.phase_rgb on target DSP_C7-2
+ 0.734s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target MPU-0 
+ 0.820s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target MPU-1 
+ 0.873s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target MPU-2 
+ 0.909s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target MPU-3 
+ 0.967s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-1 
+ 0.994s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-1_PRI_2 
+ 0.1026s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-1_PRI_3 
+ 0.1055s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-1_PRI_4 
+ 0.1085s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-1_PRI_5 
+ 0.1137s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-1_PRI_6 
+ 0.1196s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-1_PRI_7 
+ 0.1226s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-1_PRI_8 
+ 0.1266s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-2 
+ 0.1296s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-2_PRI_2 
+ 0.1333s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-2_PRI_3 
+ 0.1374s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-2_PRI_4 
+ 0.1409s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-2_PRI_5 
+ 0.1515s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-2_PRI_6 
+ 0.1598s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-2_PRI_7 
+ 0.1633s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DSP_C7-2_PRI_8 
+ 0.1670s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target MCU2-0 
+ 0.1704s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target VPAC_LDC1 
+ 0.1736s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target VPAC_MSC1 
+ 0.1855s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target VPAC_MSC2 
+ 0.1930s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target VPAC_VISS1 
+ 0.1978s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target CAPTURE1 
+ 0.2008s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target CAPTURE2 
+ 0.2047s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target CAPTURE3 
+ 0.2078s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target CAPTURE4 
+ 0.2135s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DISPLAY1 
+ 0.2198s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DISPLAY2 
+ 0.2234s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target CSITX 
+ 0.2273s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target CSITX2 
+ 0.2324s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DMPAC_SDE 
+ 0.2406s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target DMPAC_DOF 
+ 0.2478s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target VPAC_FC 
+ 0.2552s:  VX_ZONE_INFO: [tivxPlatformCreateTargetId:169] Added target MCU1-0 
+ 0.2554s:  VX_ZONE_INFO: [tivxInit:152] Initialization Done !!!
+ 0.2557s:  VX_ZONE_INFO: Globally Disabled VX_ZONE_INFO
 [35;1m============= [Quantization & Calibration for subgraph_0 Started] =============
 
 [0m
@@ -238,17 +280,17 @@ Successful Workload Creation
 
 [35;1m========================= [Memory Planning Completed] =========================
 
-[0m/home/husey/edgeai-tidl-tools/tools/AM67A/tidl_tools/tidl_graphVisualiser.out: error while loading shared libraries: libcgraph.so.6: cannot open shared object file: No such file or directory
+[0m/home/husey/tidl_tools_am67a_1106/tidl_tools/tidl_graphVisualiser.out: error while loading shared libraries: libcgraph.so.6: cannot open shared object file: No such file or directory
 [33m[TIDL Import]  WARNING: System command failed with return code : 32512. Skipping Graph Visualization.[0m
-/home/husey/edgeai-tidl-tools/tools/AM67A/tidl_tools/tidl_graphVisualiser.out: error while loading shared libraries: libcgraph.so.6: cannot open shared object file: No such file or directory
+/home/husey/tidl_tools_am67a_1106/tidl_tools/tidl_graphVisualiser.out: error while loading shared libraries: libcgraph.so.6: cannot open shared object file: No such file or directory
 [33m[TIDL Import]  WARNING: System command failed with return code : 32512. Skipping Graph Visualization.[0m
 [32;1m======================== Subgraph Compiled Successfully ========================
 
 [0m
 
 MEM: Deinit ... !!!
-MEM: Alloc's: 27 alloc's of 150536753 bytes 
-MEM: Free's : 27 free's  of 150536753 bytes 
+MEM: Alloc's: 27 alloc's of 31532913 bytes 
+MEM: Free's : 27 free's  of 31532913 bytes 
 MEM: Open's : 0 allocs  of 0 bytes 
 MEM: Deinit ... Done !!!
 zaman: 1 alt grafik, C7x'te 10/10 düğüm (kalanı CPU'da); C7x süresi 0.08 ms/kare, DDR 0.1 MB/kare
