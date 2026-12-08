@@ -291,7 +291,8 @@ kodu ve derlemeleri aynı kaldı (kart kodunda yalnızca gösterim değişti, bk
 Ayrı tutulmalarının sebebi, TI'ın kendi <span class="kod">onnxruntime-tidl</span> paketinin GPU'lu onnxruntime ile çakışması.</p>
 <table><tr><th>Ortam</th><th>Yeri</th><th>İçerik</th><th>Ne için</th></tr>
 <tr><td>Özellik / eğitim</td><td class="kod">~/venvs/ozellik_env</td><td>Python 3.10, torch 2.6.0+cu124, torchvision 0.21, onnxruntime-gpu 1.23.2, av 13.1.0, opencv, onnx, matplotlib, weasyprint</td><td>özellik çıkarma, eğitim, dışa aktarma, rapor</td></tr>
-<tr><td>TI derleme</td><td class="kod">~/edgeai-tidl-tools/venv</td><td>Python 3.10, onnxruntime-tidl 1.15.0, numpy 1.23, onnx 1.14; araçlar <span class="kod">tools/AM67A/tidl_tools</span> (SOC=j722s)</td><td>kalibrasyonla nicemleme, derleme, kart taklidi</td></tr></table>
+<tr><td>TI derleme <b>11_00_06_00</b></td><td class="kod">~/ti_env_1106</td><td>Python 3.10, onnxruntime-tidl 1.15.0, numpy 1.23, onnx 1.14; araçlar <span class="kod">~/tidl_tools_am67a_1106/tidl_tools</span> (SOC=am67a)</td><td>kalibrasyonla nicemleme, derleme, kart taklidi; kartla uyumlu</td></tr>
+<tr><td>TI derleme 11_00_08_00 (eski)</td><td class="kod">~/edgeai-tidl-tools/venv</td><td>aynı paketler; araçlar <span class="kod">tools/AM67A/tidl_tools</span> (SOC=j722s)</td><td>kullanılmıyor: çıktısı kartta açılmıyor (bölüm 10)</td></tr></table>
 <p>Kurulumda karşılaşılan ve çözülen iki sorun:</p>
 <ul>
 <li><b>Python sürümü.</b> Sistemdeki Python 3.14 için <span class="kod">av==13.1.0</span>'ın hazır paketi yok (kaynaktan derleme FFmpeg
@@ -300,11 +301,15 @@ geliştirme kütüphanelerini istiyor). Kart ile aynı video çözücü sürüm�
 sürümüyle (cu124) değiştirildi. onnxruntime-gpu da aynı CUDA 12 kütüphanelerini kullanıyor; iskelet ve el modelleri
 <span class="kod">CUDAExecutionProvider</span> ile çalıştı.</li>
 </ul>
-<p>TI ortamı için <span class="kod">~/ti_ortam.sh</span> oluşturuldu (venv'i etkinleştirir, <span class="kod">SOC=am67a</span> ve
-<span class="kod">TIDL_TOOLS_PATH</span> değişkenlerini ayarlar). Makinede kurulu edgeai-tidl-tools deposu
-<b>11_00_08_00</b> etiketinde; belgelerde 11_00_06_00 geçiyor. <span class="kod">derle.py</span> zaten
-<span class="kod">c7x_firmware_version = 11_00_00_00</span> ayarıyla SDK 11.0 donanım yazılımını hedefliyor. Yine de ilk kart denemesinde
-derlemenin sorunsuz yüklendiği doğrulanmalı (bölüm 13).</p>
+<p>TI ortamı <span class="kod">source ~/ti_ortam.sh</span> ile açılıyor (venv'i etkinleştirir, <span class="kod">SOC=am67a</span> ve
+<span class="kod">TIDL_TOOLS_PATH</span> değişkenlerini ayarlar). Bu dosya <b>11_00_06_00</b> ortamını gösteriyor: projenin sabitlediği
+(<span class="kod">ti_kurulum.sh</span>, <span class="kod">REL=11_00_06_00</span>) ve kartın C7x yazılımının açabildiği sürüm. Makinede ayrıca kurulu
+11_00_08_00 deposu silinmedi; <span class="kod">~/ti_ortam_1108.sh</span> ile açılabiliyor ama kart için kullanılmamalı.</p>
+<p>11_00_06_00 ortamı <span class="kod">ti_kurulum.sh</span>'daki adımlarla, mevcut kurulumun üzerine yazmamak için ayrı klasörlere kuruldu (TI'ın sitesinden
+AM67A <span class="kod">tidl_tools.tar.gz</span> ve onnxruntime-tidl 1.15.0 paketi). Bir sorun çıktı: bu sürümün onnxruntime kütüphanesi
+“executable stack” işaretiyle derlenmiş ve makinedeki yeni glibc (2.43) böyle bir kütüphaneyi açmıyor. İşaret
+<span class="kod">patchelf --clear-execstack</span> ile kaldırıldı; 11_00_08_00'daki aynı kütüphane zaten bu işaretsiz. Asıl dosya
+<span class="kod">.orijinal</span> uzantısıyla yanında duruyor.</p>
 
 <h2>4. Veri: AUTSL'den kelime seçimi ve indirme</h2>
 <p><b>AUTSL</b> (Ankara University Turkish Sign Language), 226 kelime ve 43 işaretçiden oluşan, stüdyoda 512×512 çözünürlükte ve 30 FPS'te
@@ -475,7 +480,7 @@ bu örneklerden bulunduğu için bütün sınıfların ve iki yerleşimin temsil
 farklı işaretçiden, yarısı orta, yarısı son yerleşimli; toplam <b>104 pencere</b> (bir sınıfta 4 farklı işaretçiye ulaşıldı). Betik artık birden çok veri
 klasörü kabul ediyor (<span class="kod">veri_autsl,veri_autsl_diger</span>).</p>
 <h3>Derleme</h3>
-<pre>source ~/ti_ortam.sh
+<pre>source ~/ti_ortam.sh                     # 11_00_06_00
 python3 derle.py artifacts_8 8 zaman      # INT8
 python3 derle.py artifacts_16 16 zaman    # 16 bit</pre>
 <p>Ayarlar <span class="kod">derle.py</span>'den: asimetrik, kanal başına nicemleme (<span class="kod">quantization_scale_type 4</span>), giriş/çıkış
@@ -483,8 +488,23 @@ dönüşümü C7x'te (<span class="kod">add_data_convert_ops 3</span>), <span cl
 <table><tr><th>Derleme</th><th>Alt grafik</th><th>C7x'teki düğüm</th><th>C7x süresi</th><th>DDR trafiği</th></tr>
 <tr><td>INT8 (<span class="kod">artifacts_8/zaman</span>)</td><td>1</td><td>10 / 10</td><td>0,08 ms/kare</td><td>0,1 MB/kare</td></tr>
 <tr><td>16 bit (<span class="kod">artifacts_16/zaman</span>)</td><td>1</td><td>10 / 10</td><td>0,08 ms/kare</td><td>0,2 MB/kare</td></tr></table>
-<p>Beklendiği gibi tek alt grafik ve bütün düğümler hızlandırıcıda: A53'e düşen katman yok. Derleyicinin <span class="kod">libcgraph</span> uyarısı yalnızca
-grafik çizimini atlıyor, derlemeyi etkilemiyor.</p>
+<p>Beklendiği gibi tek alt grafik ve bütün düğümler hızlandırıcıda: A53'e düşen katman yok. Derleme günlükleri
+<span class="kod">derle_cikti_16bit.txt</span> ve <span class="kod">derle_cikti_8bit.txt</span>.</p>
+<h3>Araç sürümü ve kart uyumluluğu</h3>
+<p>İlk derleme makinede kurulu edgeai-tidl-tools <b>11_00_08_00</b> ile yapılmıştı. Kartta zaman modeli açılmadı:</p>
+<pre>VX_ZONE_ERROR: Target kernel, TIVX_CMD_NODE_CREATE failed ... kernel com.ti.tidl:2:1 ... failed
+[ TIDL subgraph cikti ] Graph verify failed</pre>
+<p>Sebep sürüm farkı: kartın C7x yazılımı yalnızca 11_00_06_00 araçlarının çıktısını açıyor. Fark derlenmiş ağ dosyasının
+(<span class="kod">subgraph_0_tidl_net.bin</span>) ilk 4 baytında görülüyor: 11_00_08_00 çıktısı <span class="kod">30 06 25 20</span> (2025-06-30),
+kartta çalışan el ve iskelet derlemeleri <span class="kod">29 04 25 20</span> (2025-04-29). <span class="kod">derle.py</span>'deki
+<span class="kod">c7x_firmware_version 11_00_00_00</span> ayarı bu uyumsuzluğu önlemiyor. Zaman modeli 11_00_06_00 ortamında yeniden derlendi:</p>
+<table><tr><th>Derleme</th><th>Araç sürümü (günlük)</th><th>Net başlığı</th><th>Kart</th></tr>
+<tr><td>ilk derleme (iki zaman modeli)</td><td>11_00_08_00</td><td class="kod">30 06 25 20</td><td>açılmıyor</td></tr>
+<tr><td><b>artifacts_16/zaman, artifacts_8/zaman</b></td><td><b>11_00_06_00</b></td><td class="kod">29 04 25 20</td><td>el ve poz ile aynı başlık</td></tr>
+<tr><td>artifacts_16/el, artifacts_16/poz (değişmedi)</td><td>11_00_06_00</td><td class="kod">29 04 25 20</td><td>çalışıyor</td></tr></table>
+<p>Yeniden derlemede <span class="kod">onnx/zaman.onnx</span>, kalibrasyon örnekleri ve el / iskelet derlemeleri değişmedi (md5 ile doğrulandı). Doğruluk
+aşağıdaki tabloyla aynı kaldı. <b>Kural:</b> kart için her derleme 11_00_06_00 ile yapılmalı; derledikten sonra
+<span class="kod">xxd -l 4 &lt;klasör&gt;/subgraph_0_tidl_net.bin</span> ile başlık kontrol edilebilir.</p>
 <h3>Kart taklidiyle doğruluk</h3>
 <p>TIDL'in PC'deki taklidi, kartın C7x'iyle aynı sayısal sonucu veriyor. Önce <span class="kod">emule_et.py</span> ile kalibrasyon örneklerinde çıktılar
 karşılaştırıldı (INT8: kosinüs benzerliği ortalama 0,9991, en düşük 0,9981). Asıl ölçüt doğruluk olduğu için yeni <span class="kod">nicem_test.py</span>
@@ -540,7 +560,8 @@ Her kare ve her el için ayarı değişen LDC kurmak TIOVX/GStreamer tarafında 
 kart kamerasında henüz ölçülmedi. ASL'deki 48/50 sonucu da takımın kendi videolarından geliyordu; Türkçe için aynısı gerekiyor.</li>
 <li><b>Küçük test bölümü.</b> Test 6 işaretçi; ayarlar arasındaki 1–2 puanlık farklar bu ölçekte anlamlı değil.</li>
 <li><b>Lisans.</b> AUTSL yalnızca akademik / araştırma amaçlı. Veri dağıtılmıyor; yarışmanın kullanım koşullarına uygunluğu takımca teyit edilmeli.</li>
-<li><b>Araç sürümü.</b> Derleme 11_00_08_00 araçlarıyla, SDK 11.0 donanım yazılımı hedeflenerek yapıldı; ilk kart denemesinde yüklenme doğrulanmalı.</li>
+<li><b>Araç sürümü.</b> Derleme 11_00_06_00 ile yapılmalı (bölüm 10); 11_00_08_00 çıktısı kartta açılmıyor. Yeni derlemenin kartta yüklendiği
+ilk denemede doğrulanmalı.</li>
 </ul>
 <h3>Önerilen sonraki adımlar</h3>
 <ol>
@@ -561,7 +582,7 @@ konuşma, el sallama). Yanlış alarmı en çok azaltacak adım bu.</li>
 <tr><td class="kod">artifacts_16/zaman</td><td>zaman 16 bit (yeni model); <span class="kod">nicem_test.json</span></td></tr>
 <tr><td class="kod">egitim_cikti.txt, egitim_sonuc.json</td><td>son eğitimin çıktısı ve karışıklık matrisi</td></tr>
 <tr><td class="kod">tarama.jsonl</td><td>48 eğitimlik parametre taraması</td></tr>
-<tr><td class="kod">derle_cikti_8bit.txt</td><td>INT8 derleme günlüğü</td></tr>
+<tr><td class="kod">derle_cikti_16bit.txt, derle_cikti_8bit.txt</td><td>16 bit ve INT8 derleme günlükleri (11_00_06_00)</td></tr>
 <tr><td class="kod">parametre_tara.py, nicem_test.py</td><td>yeni betikler</td></tr>
 <tr><td class="kod">docs/autsl_rapor/</td><td>bu raporun üreticisi ve veri özetleri</td></tr></table>
 <p>Repoya girmeyenler: videolar (yüz içerir), özellik dosyaları, kalibrasyon örnekleri, derleme ara dosyaları (<span class="kod">tempDir</span>).</p>
@@ -583,9 +604,10 @@ python disari_aktar.py                                     # onnx/zaman.onnx, si
 
 # 4) kalibrasyon ve derleme
 python kalibrasyon_hazirla.py veri_autsl,veri_autsl_diger ozellik_autsl
-source ~/ti_ortam.sh
+source ~/ti_ortam.sh                                       # 11_00_06_00 (kartla uyumlu)
 python3 derle.py artifacts_8 8 zaman
 python3 derle.py artifacts_16 16 zaman
+xxd -l 4 artifacts_16/zaman/subgraph_0_tidl_net.bin        # 2904 2520 olmalı
 python3 emule_et.py artifacts_8
 
 # 5) kart taklidiyle test doğruluğu
