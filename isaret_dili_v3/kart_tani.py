@@ -227,6 +227,7 @@ def main():
     ap.add_argument("--arm", action="store_true", help="ölçeklemeyi VPAC yerine A53'te yap")
     ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
     ap.add_argument("--vpac-kontrol", type=int, default=8)
+    ap.add_argument("--el", default=None, help="el modelinin başka bir derleme klasörü (ör. artifacts_deneme/el_8bit)")
     ap.add_argument("--a53-kirpma", action="store_true", help="el kırpması A53'te (v2), hız karşılaştırması için")
     ap.add_argument("--yok-kayma", type=float, default=0.0,
                     help="'işaret yok' logit'inden çıkarılır; ör. 1: kelimeler daha az kaçırılır, yanlış alarm artar")
@@ -245,7 +246,10 @@ def main():
         raise SystemExit(f"--a53-kirpma için {a.onnx}/el_kirpik.onnx gerekli (repodaki isaret_dili_v3 klasöründe var)")
     notlar = []
     t = time.perf_counter()
+    if a.el:
+        print(f"El modeli: {a.el}", flush=True)
     tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, kirpma="a53" if a.a53_kirpma else "model",
+                           el_artifacts=a.el,
                            yok_kayma=a.yok_kayma)
     kirpma_adi = "A53 (v2, numpy)" if a.a53_kirpma else "el modelinin içinde (C7x_1)"
     yukleme_s = time.perf_counter() - t

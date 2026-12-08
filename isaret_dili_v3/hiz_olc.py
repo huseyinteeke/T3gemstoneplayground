@@ -58,6 +58,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cpu", action="store_true", help="modeller A53'te float (karşılaştırma için)")
     ap.add_argument("-n", type=int, default=30, help="her ölçüm kaç çalıştırma")
+    ap.add_argument("--el", action="append", default=[],
+                    help="el modelinin başka derlemeleri (birden çok verilebilir); her biri ayrıca ölçülür")
     a = ap.parse_args()
     art = None if a.cpu else str(kart_tani.MODEL_ARTIFACTS)
     onnx = str(kart_tani.MODEL_ONNX)
@@ -80,6 +82,21 @@ def main():
     el_girdi = dict(kirpma(ortak.el_kirpma(kutu)), y=Y, uv=UV)
     t_el = olc("el, kırpma modelde (C7x_1, 1 el)", el, el_girdi, a.n)
     y224, uv112 = ortak.el_kirp_a53(Y[0, 0], UV[0], kutu)
+    for yol in a.el:
+        diger = tanima.oturum(f"{onnx}/el.onnx", yol, cekirdek=1)
+        olc(f"el, {os.path.basename(os.path.normpath(yol))} (1 el)", diger, el_girdi, a.n)
+        sure = []
+        havuz_ = ThreadPoolExecutor(1)
+        for i in range(a.n + 3):
+            t = time.perf_counter()
+            is_ = havuz_.submit(poz.run, None, {"y": Y, "uv": UV})
+            for _ in range(2):
+                diger.run(None, dict(kirpma(ortak.el_kirpma(kutu)), y=Y, uv=UV))
+            is_.result()
+            if i >= 3:
+                sure.append((time.perf_counter() - t) * 1000)
+        print(f"{'  -> iskelet + iki el aynı anda':34s} {np.mean(sure):7.1f} ms/kare -> en çok {1000 / np.mean(sure):.1f} FPS")
+        del diger
     t_elk = olc("el, kırpılmış giriş (C7x_1, 1 el)", el_k, {"y": y224[None, None], "uv": uv112[None]}, a.n)
     olc("zaman modeli", zaman, {g.name: rng.standard_normal([d if isinstance(d, int) else 1 for d in g.shape])
                                 .astype(np.float32) for g in zaman.get_inputs()}, a.n)

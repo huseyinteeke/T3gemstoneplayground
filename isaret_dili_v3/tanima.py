@@ -72,9 +72,12 @@ class Tanici:
     büyüdükçe kelimeler daha az kaçırılır, başka hareketler daha sık kelime sanılır (docs/SONUCLAR.md'de tablo)."""
 
     def __init__(self, onnx_klasoru="onnx", artifacts=None, onbellek=None, poz_float=False, kirpma="model",
-                 zaman=True, yok_kayma=0.0):
+                 zaman=True, yok_kayma=0.0, el_artifacts=None):
         self.yok_kayma = float(yok_kayma)
         art = (lambda ad: None) if artifacts is None else (lambda ad: os.path.join(artifacts, ad))
+        if artifacts is not None and el_artifacts:      # el modelinin başka bir derlemesi (ör. 8 bit denemesi)
+            _art = art
+            art = lambda ad: el_artifacts if ad == "el" else _art(ad)  # noqa: E731
         poz_art = None if poz_float else art("poz")     # poz_float: yalnız PC'de, iskelet modeli float'ta
         # PC'de emülasyon yavaştır: iskelet ve el modellerinin çıktıları girişin özetiyle saklanabilir (yalnızca PC).
         # Anahtar, derlenmiş modelin içeriğini de içerir (klasör adı değil).

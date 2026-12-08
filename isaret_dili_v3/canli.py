@@ -252,6 +252,7 @@ def main():
     ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
     ap.add_argument("--arm", action="store_true", help="ölçeklemeyi VPAC yerine A53'te yap")
     ap.add_argument("--yok-kayma", type=float, default=0.0)
+    ap.add_argument("--el", default=None, help="el modelinin başka bir derleme klasörü (ör. artifacts_deneme/el_8bit)")
     ap.add_argument("--esik", type=float, default=0.5, help="kelimenin yazılması için en düşük olasılık")
     ap.add_argument("--adim", type=int, default=3, help="zaman modeli kaç karede bir çalışır (3: saniyede 5)")
     ap.add_argument("--yumusatma", type=int, default=3, help="ortalaması alınan son karar sayısı")
@@ -263,7 +264,7 @@ def main():
     a = ap.parse_args()
     signal.signal(signal.SIGINT, lambda *_: DUR.set())
 
-    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma)
+    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma, el_artifacts=a.el)
     olcekleyici = kart_tani.ArmOlcekleyici()
     if not a.arm:
         try:

@@ -40,11 +40,33 @@ ORTAK = {
 }
 POZ_16BIT = ", ".join(["/0/backbone/backbone/stem/stem.0/act/Relu_output_0"] +
                       [f"/0/head/{k}_preds.{i}/Conv_output_0" for i in range(3) for k in ("cls", "reg", "obj", "kpts")])
+# El modeli 8 bit derlenirse karışık hassasiyet (EL_16BIT=kirpma, varsayılan): kırpma ve renk katmanları (ağırlık
+# matrisleriyle çarpımlar) ve çıkış katmanları 16 bit, MediaPipe gövdesi 8 bit. Kartta 16 bitlik gövdenin gruplu
+# evrişimleri yavaş (el başına ~36 ms). EL_16BIT=yok: tümü 8 bit.
+_el_onnx = onnx.load("onnx/el.onnx", load_external_data=False) if os.path.exists("onnx/el.onnx") else None
+EL_16BIT = ""
+if _el_onnx is not None and os.environ.get("EL_16BIT", "kirpma") == "kirpma":
+    _adlar = []
+    for n in _el_onnx.graph.node:
+        if n.op_type != "Constant" and n.name.startswith("on_/"):     # kırpma + renk (rgb_on'a kadar)
+            _adlar += list(n.output)
+    _adlar += [n.output[0] for n in _el_onnx.graph.node[-5:] if n.op_type != "Constant"]   # GAP, Gemm'ler, Sigmoid
+    EL_16BIT = ", ".join(_adlar)
+# 8 bit el için TI'ın doğruluk ayarları (EL_IYI=1) ve otomatik karışık hassasiyet (EL_KARISIK_ORAN: 16 bite
+# geçirilecek katmanları TIDL seçer; 1,2 = en çok %20 fazla hesap)
+EL_8BIT_EK = {}
+if os.environ.get("EL_IYI") == "1":
+    EL_8BIT_EK.update({"advanced_options:activation_clipping": 1, "advanced_options:weight_clipping": 1,
+                       "advanced_options:bias_calibration": 1, "advanced_options:calibration_iterations": 10})
+if os.environ.get("EL_KARISIK_ORAN"):
+    EL_8BIT_EK["advanced_options:mixed_precision_factor"] = float(os.environ["EL_KARISIK_ORAN"])
 ISLER = [
     # Zaman modelinin son katmanı (Gemm, 21x384) A53'te: TIDL'in 16 bitlik iç çarpımı büyük logit'leri kırpıyordu
     # (float 8,1 -> kart 6,0; karar aynı, olasılık düşük). A53'te ~8 bin çarpma: süre etkisi yok.
     ("zaman", BIT, {"advanced_options:calibration_iterations": 50, "deny_list:layer_type": "Gemm"}),
-    ("el", BIT, {"advanced_options:calibration_iterations": 5}),      # PC'de yavaş; 50 farklı el, 5 tur
+    ("el", BIT, {"advanced_options:calibration_iterations": 5,       # PC'de yavaş; 50 farklı el, 5 tur
+                 **({"advanced_options:output_feature_16bit_names_list": EL_16BIT} if BIT == 8 and EL_16BIT else {}),
+                 **(EL_8BIT_EK if BIT == 8 else {})}),
     ("el_kirpik", BIT, {"advanced_options:calibration_iterations": 5}),
     ("poz", 8, {"advanced_options:calibration_iterations": 4,     # TI: 12; PC'de çok yavaş, 4 yeterli
                 "advanced_options:activation_clipping": 1, "advanced_options:weight_clipping": 1,
