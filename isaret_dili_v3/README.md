@@ -61,8 +61,13 @@ ilk 3 tahmin ve tanınan son kelime. Çizimler tam o karenin üzerindedir; gör�
 geriden gelir.
 
 1. Kartın adresini öğren (kartta `hostname -I`, ör. `192.168.1.245`). MacBook ile kart aynı ağda olsun.
-2. MacBook'ta bir kez: `brew install ffmpeg` ve `pip3 install opencv-python numpy`; `izle.py`'yi MacBook'a al
-   (repoyu klonla ya da yalnız bu dosyayı indir).
+2. MacBook'ta bir kez (Terminal):
+
+   ```bash
+   brew install ffmpeg
+   python3 -m venv ~/izle_env && ~/izle_env/bin/pip install opencv-python numpy
+   cd ~ && curl -O https://raw.githubusercontent.com/huseyinteeke/t3gemstoneplayground/isaret-dili-final-model/isaret_dili_v3/izle.py
+   ```
 3. **Önce kartta** başlat, "Akış bekleniyor" yazısını bekle:
 
    ```bash
@@ -72,7 +77,7 @@ geriden gelir.
 4. Sonra MacBook'ta (Terminal; adres kartınki):
 
    ```bash
-   python3 izle.py 192.168.1.245
+   cd ~ && ~/izle_env/bin/python izle.py 192.168.1.245
    ```
 
    macOS kamera izni sorarsa Terminal'e izin ver ve komutu tekrar çalıştır. Pencerede `q`: çıkış, `a`: ayna
@@ -80,8 +85,10 @@ geriden gelir.
 5. Bitirince kartta Ctrl+C. Son satırlar işlenen FPS'i, yetişilemeyip atlanan kareleri ve kare başına süreleri
    yazar: **bunları geri gönder.**
 
-Ayarlar: kelimeler sık kaçırılıyorsa kartta `--yok-kayma 1`; yanlış kelime çok çıkıyorsa `--esik 0.7`. Kart 15
-FPS'e yetişemezse MacBook'ta `--boyut 640x480`. Çizimli kayıt için `izle.py ... --kaydet izleme.mp4`. Karta takılı
+Karta saniyede 15 kare, 640 piksel genişlikte gider (model görüntünün uzun kenarını zaten 512'ye küçültür); ekranda
+kameranın tam çözünürlüğü görünür. Kartın durum satırındaki "akış gecikmesi" büyüyorsa görüntü ağda birikiyor demektir.
+Ayarlar: kelimeler sık kaçırılıyorsa kartta `--yok-kayma 1`; yanlış kelime çok çıkıyorsa `--esik 0.7`. Çizimli kayıt
+için `izle.py ... --kaydet izleme.mp4`. Karta takılı
 USB kamerayla (çizim olmadan): `sudo python3 canli.py /dev/video0`.
 
 ## Şimdiki sonuçlar (AUTSL test: eğitimde olmayan 6 işaretçi)

@@ -30,6 +30,7 @@ import argparse
 import collections
 import json
 import os
+import signal
 import sys
 import threading
 import time
@@ -43,6 +44,9 @@ import kart_tani  # noqa: E402
 import ortak      # noqa: E402
 import tanima     # noqa: E402
 from ortak import ISARET_YOK, KELIMELER, N  # noqa: E402
+
+# Ctrl+C bayrağı: PyAV bağlantı beklerken Python'un KeyboardInterrupt'ını yutar; bayrağa döngüler kendisi bakar
+DUR = threading.Event()
 
 GOSTER = {"tesekkur": "teşekkür", "hayir": "hayır", "yardim": "yardım", "ozur_dilemek": "özür dilemek",
           "hoscakal": "hoşça kal", "arkadas": "arkadaş", "icmek": "içmek", "nasil": "nasıl",
@@ -60,6 +64,7 @@ class Kaynak:
             raise SystemExit("PyAV bu Python'da yok. Kod sudo ile çalıştığı için root'a kurun: "
                              "sudo pip3 install av==13.1.0") from None
         self.canli = adres.startswith(("/dev/video", "tcp:", "udp:", "rtsp:", "rtp:", "srt:"))
+        self.ag = self.canli and not adres.startswith("/dev/video")   # ağ akışı: kareler damgalarıyla seçilir
         self.gercek_zaman = self.canli if gercek_zaman is None else gercek_zaman
         if adres.startswith("/dev/video"):
             secenek = {"framerate": "30"}
@@ -68,23 +73,37 @@ class Kaynak:
             self.kap = av.open(adres, format="v4l2", options=secenek)
         elif self.canli:
             print(f"Akış bekleniyor: {adres} (MacBook'ta ffmpeg komutunu şimdi başlatın)", flush=True)
-            self.kap = av.open(adres, options={"fflags": "nobuffer", "flags": "low_delay",
-                                               "probesize": "500000", "analyzeduration": "500000"})
+            # küçük alma arabelleği: kart yetişemezse gecikme ağda birikmesin
+            secenek = {"fflags": "nobuffer", "flags": "low_delay", "recv_buffer_size": "65536",
+                       "probesize": "200000", "analyzeduration": "200000"}
+            if "listen=1" in adres:     # 1 s'lik denemelerle bekle: arada Ctrl+C çalışsın
+                secenek["listen_timeout"] = "1000"
+            while True:
+                if DUR.is_set():
+                    raise KeyboardInterrupt
+                try:
+                    self.kap = av.open(adres, options=secenek)
+                    break
+                except TimeoutError:            # av.error.TimeoutError: bağlantı gelmedi, yeniden bekle
+                    if "listen=1" not in adres:
+                        raise
         else:
             self.kap = av.open(adres)
         self.akis = self.kap.streams.video[0]
-        self.akis.thread_type = "AUTO"
+        # canlıda dilim (slice) iş parçacıkları: kare iş parçacıkları kareyi birkaç kare geç verir (gecikme)
+        self.akis.thread_type = "SLICE" if self.canli else "AUTO"
         self.fps = float(self.akis.average_rate or self.akis.guessed_rate or 30)
         self.kosul = threading.Condition()
         self.kuyruk = collections.deque()
         self.bitti = False
         self.atlanan = 0
         self.cozme_ms = []
+        self.gecikme_ms = 0.0       # ağ akışı: karelerin gönderenin hızına göre ne kadar geç geldiği (birikme)
         threading.Thread(target=self._calis, daemon=True).start()
 
     def _calis(self):
         aralik = 1.0 / ortak.HEDEF_FPS
-        sonraki, t_bas, ilk, ilk_pts = None, time.monotonic(), None, None
+        sonraki, t_bas, ilk, ilk_pts, en_kucuk = None, time.monotonic(), None, None, None
         try:
             for j, kare in enumerate(self.kap.decode(self.akis)):
                 t0 = time.perf_counter()
@@ -95,8 +114,13 @@ class Kaynak:
                     no = int(round((kare.time - ilk_pts) * self.fps))
                 else:
                     no = j
-                if self.canli:
-                    t = time.monotonic()                    # canlıda kareler geldiği anda: duvar saati
+                if self.ag and kare.time is not None:       # ağ: gönderenin damgası (gönderen 15 FPS ise hepsi)
+                    t = kare.time - ilk_pts
+                    fark = time.monotonic() - t
+                    en_kucuk = fark if en_kucuk is None else min(en_kucuk, fark)
+                    self.gecikme_ms = (fark - en_kucuk) * 1000
+                elif self.canli:
+                    t = time.monotonic()                    # kamera: kareler geldiği anda, duvar saati
                 else:
                     t = float(kare.time) if kare.time is not None else 0.0
                     ilk = t if ilk is None else ilk
@@ -131,6 +155,8 @@ class Kaynak:
     def al(self):
         with self.kosul:
             while not self.kuyruk and not self.bitti:
+                if DUR.is_set():
+                    raise KeyboardInterrupt
                 self.kosul.wait(0.5)
             if not self.kuyruk:
                 return None
@@ -229,6 +255,7 @@ def main():
     ap.add_argument("--sonuc-portu", type=int, default=5001,
                     help="izle.py'nin bağlanıp sonuçları (iskelet, eller, tahmin) aldığı port; 0: kapalı")
     a = ap.parse_args()
+    signal.signal(signal.SIGINT, lambda *_: DUR.set())
 
     tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma)
     olcekleyici = kart_tani.ArmOlcekleyici()
@@ -239,7 +266,12 @@ def main():
             print(f"UYARI: VPAC kullanılamadı, ölçekleme A53'te: {e}", flush=True)
     sunucu = SonucSunucusu(a.sonuc_portu) if a.sonuc_portu else None
     yeniden = a.kaynak.startswith("tcp:") and "listen=1" in a.kaynak  # akış bitince yeniden beklenir
-    kaynak = Kaynak(a.kaynak, gercek_zaman=True if a.gercek_zaman else None, kamera_boyutu=a.kamera_boyutu)
+    try:
+        kaynak = Kaynak(a.kaynak, gercek_zaman=True if a.gercek_zaman else None, kamera_boyutu=a.kamera_boyutu)
+    except KeyboardInterrupt:
+        olcekleyici.kapat()
+        print("\nÇıkıldı (bağlantı gelmedi).")
+        return
     print(f"Modeller: {'A53 (float)' if a.cpu else 'C7x (TIDL)'}; ölçekleme: {olcekleyici.ad}; "
           f"{ortak.HEDEF_FPS:g} FPS işlenir; pencere {N} kare ({N / ortak.HEDEF_FPS:.1f} s). Çıkış: Ctrl+C", flush=True)
 
@@ -252,12 +284,13 @@ def main():
     kare_ms, zaman_ms, soylenen, atlanan = [], [], [], 0
     p, onceki_no = None, None
     try:
-        while True:
+        while not DUR.is_set():
             al = kaynak.al()
             if al is None:
                 if not yeniden:
                     break
                 atlanan += kaynak.atlanan
+                kaynak.atlanan = 0
                 print("\nAkış bitti; yeni bağlantı bekleniyor (çıkış: Ctrl+C)", flush=True)
                 tanici.sifirla()
                 gecmis.clear()
@@ -301,7 +334,8 @@ def main():
                 t_durum = time.monotonic()
                 fps = n / max(1e-6, time.monotonic() - t_bas)
                 print(f"\r  şu an: {GOSTER.get(KELIMELER[k], KELIMELER[k])} {p[k]:.2f} | işlenen {fps:.1f} FPS, "
-                      f"atlanan {atlanan + kaynak.atlanan}   ", end="", flush=True)
+                      f"atlanan {atlanan + kaynak.atlanan}"
+                      + (f", akış gecikmesi {kaynak.gecikme_ms:.0f} ms" if kaynak.ag else "") + "   ", end="", flush=True)
     except KeyboardInterrupt:
         pass
     sure = time.monotonic() - t_bas

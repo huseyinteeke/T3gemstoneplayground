@@ -8,8 +8,9 @@
 #
 # Görüntü, sonucu karttan gelen kareyle eşlenir (kare numarasıyla): çizimler tam o karenin üzerindedir, görüntü
 # yalnızca gecikme kadar (ağ + işleme, ekranda yazar) geriden gelir. Çıkış: pencerede q ya da Esc. a: ayna aç/kapa.
-# Seçenekler: --kamera 1 (başka kamera), --boyut 640x480 (kart yetişemezse), --kaydet izleme.mp4 (çizimli kayıt),
-#             --video dosya.mp4 (kamera yerine video).
+# Karta saniyede 15 kare, 640 piksel genişlikte gider (model görüntünün uzun kenarını zaten 512'ye küçültür; daha
+# büyüğü kartı yalnızca yorar). Ekranda kameranın tam çözünürlüğü görünür.
+# Seçenekler: --kamera 1 (başka kamera), --kaydet izleme.mp4 (çizimli kayıt), --video dosya.mp4 (kamera yerine).
 
 import argparse
 import json
@@ -29,6 +30,7 @@ GOSTER = {"tesekkur": "TESEKKUR", "hayir": "HAYIR", "yardim": "YARDIM", "ozur_di
 ISKELET_KENAR = [(0, 1), (0, 2), (1, 3), (2, 4), (5, 6), (5, 7), (7, 9), (6, 8), (8, 10)]
 EL_KENAR = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10), (10, 11), (11, 12),
             (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (0, 17), (17, 18), (18, 19), (19, 20)]
+GONDER_FPS = 15      # modelin kare hızı: karta bundan fazlası gönderilmez
 RENK_ISKELET, RENK_EL = (80, 220, 255), [(255, 160, 60), (90, 230, 90)]   # BGR: sarı; sol el mavi, sağ el yeşil
 
 
@@ -133,11 +135,114 @@ def yazilar(g, r, gecikme_ms, kart_fps, durum):
     return g
 
 
+class Kamera:
+    """Kamerayı (ya da videoyu) ayrı iş parçacığında okur; yalnız en yeni kare tutulur (kamera arabelleğinde
+    eski kare birikmez)."""
+
+    def __init__(self, a):
+        if a.video:
+            self.kap = cv2.VideoCapture(a.video)
+            self.video_fps = self.kap.get(cv2.CAP_PROP_FPS) or 30.0
+        else:
+            self.kap = cv2.VideoCapture(a.kamera, cv2.CAP_AVFOUNDATION) if sys.platform == "darwin" \
+                else cv2.VideoCapture(a.kamera)
+            w, h = (int(v) for v in a.boyut.lower().split("x"))
+            self.kap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
+            self.kap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
+            self.kap.set(cv2.CAP_PROP_FPS, 30)
+            self.video_fps = None
+        tamam, kare = self.kap.read()
+        if not tamam:
+            raise SystemExit("Kamera açılamadı. macOS: Sistem Ayarları > Gizlilik ve Güvenlik > Kamera'da Terminal'e "
+                             "izin verin; başka bir program kamerayı kullanıyorsa kapatın.")
+        self.son = (kare, time.monotonic(), 0)      # (görüntü, yakalanma anı, sıra)
+        self.bitti = False
+        self.kosul = threading.Condition()
+        threading.Thread(target=self._calis, daemon=True).start()
+
+    def _calis(self):
+        t_bas, j = time.monotonic(), 0
+        while True:
+            tamam, kare = self.kap.read()
+            if not tamam:
+                break
+            j += 1
+            if self.video_fps:                      # video: gerçek hızında
+                bekle = t_bas + j / self.video_fps - time.monotonic()
+                if bekle > 0:
+                    time.sleep(bekle)
+            with self.kosul:
+                self.son = (kare, time.monotonic(), j)
+                self.kosul.notify_all()
+        with self.kosul:
+            self.bitti = True
+            self.kosul.notify_all()
+
+
+class Gonderici:
+    """Saniyede GONDER_FPS kareyi küçültüp ffmpeg'e verir (ffmpeg H.264'e çevirip karta yollar). Ağ ya da kart
+    yavaşlarsa yazma bekler; bu sırada gelen kareler atlanır, gecikme birikmez. Her gönderilen kare sırayla
+    numaralanır (zaman damgası sıra / GONDER_FPS); kart sonucu bu numarayla geri gönderir."""
+
+    def __init__(self, a, kamera, gonder_boyut):
+        self.kamera, self.gonder_boyut = kamera, gonder_boyut
+        w, h = gonder_boyut
+        self.ffmpeg = subprocess.Popen(
+            [a.ffmpeg, "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-framerate",
+             str(GONDER_FPS), "-i", "-", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-tune",
+             "zerolatency", "-g", str(GONDER_FPS), "-b:v", "1M", "-flush_packets", "1", "-f", "mpegts",
+             f"tcp://{a.kart}:{a.port}?send_buffer_size=32768"], stdin=subprocess.PIPE)
+        self.gonderilen = OrderedDict()      # numara -> (tam görüntü, yakalanma anı)
+        self.kilit = threading.Lock()
+        self.hata = None
+        threading.Thread(target=self._calis, daemon=True).start()
+
+    def _calis(self):
+        no, son_j, sonraki = 0, -1, time.monotonic()
+        while not self.kamera.bitti:
+            with self.kamera.kosul:
+                while self.kamera.son[2] == son_j and not self.kamera.bitti:
+                    self.kamera.kosul.wait(0.5)
+                kare, t_yakala, son_j = self.kamera.son
+            simdi = time.monotonic()
+            if simdi < sonraki - 0.5 / GONDER_FPS:          # 15 FPS: arada gelen kareler gönderilmez
+                continue
+            sonraki = max(sonraki + 1.0 / GONDER_FPS, simdi - 0.5 / GONDER_FPS)
+            kucuk = cv2.resize(kare, self.gonder_boyut, interpolation=cv2.INTER_AREA)
+            with self.kilit:
+                self.gonderilen[no] = (kare, t_yakala)
+                while len(self.gonderilen) > 120:
+                    self.gonderilen.popitem(last=False)
+            try:
+                self.ffmpeg.stdin.write(kucuk.tobytes())
+                self.ffmpeg.stdin.flush()
+            except (BrokenPipeError, OSError, ValueError) as e:     # ValueError: kapanışta kapatılmış boru
+                self.hata = e
+                return
+            no += 1
+
+    def al(self, no):
+        with self.kilit:
+            return self.gonderilen.get(no)
+
+    def kapat(self):
+        try:
+            self.ffmpeg.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.ffmpeg.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.ffmpeg.kill()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("kart", help="kartın IP adresi (kartta: hostname -I)")
     ap.add_argument("--kamera", type=int, default=0)
-    ap.add_argument("--boyut", default="1280x720", help="kamera çözünürlüğü; kart yetişemezse 640x480")
+    ap.add_argument("--boyut", default="1280x720", help="kamera çözünürlüğü (ekranda görünen)")
+    ap.add_argument("--gonder", type=int, default=640,
+                    help="karta gönderilen görüntünün genişliği (model zaten uzun kenarı 512'ye küçültür)")
     ap.add_argument("--video", default=None, help="kamera yerine video dosyası (gerçek hızında oynatılır)")
     ap.add_argument("--port", type=int, default=5000, help="kartta canli.py'nin dinlediği port")
     ap.add_argument("--sonuc-portu", type=int, default=5001)
@@ -147,90 +252,65 @@ def main():
     ap.add_argument("--ffmpeg", default="ffmpeg")
     a = ap.parse_args()
 
-    if a.video:
-        kamera = cv2.VideoCapture(a.video)
-        video_fps = kamera.get(cv2.CAP_PROP_FPS) or 30.0
-    else:
-        kamera = cv2.VideoCapture(a.kamera, cv2.CAP_AVFOUNDATION) if sys.platform == "darwin" \
-            else cv2.VideoCapture(a.kamera)
-        w, h = (int(v) for v in a.boyut.lower().split("x"))
-        kamera.set(cv2.CAP_PROP_FRAME_WIDTH, w)
-        kamera.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
-        kamera.set(cv2.CAP_PROP_FPS, 30)
-        video_fps = None
-    tamam, kare = kamera.read()
-    if not tamam:
-        raise SystemExit("Kamera açılamadı. macOS: Sistem Ayarları > Gizlilik ve Güvenlik > Kamera'da Terminal'e "
-                         "izin verin; başka bir program kamerayı kullanıyorsa kapatın.")
-    H, W = kare.shape[:2]
-    print(f"Kamera {W}x{H}. Karta gönderiliyor: tcp://{a.kart}:{a.port}", flush=True)
-    # Kareler ham olarak ffmpeg'e verilir; her kareye sırası kadar zaman damgası (1/30 s) verilir. Kart, kare
-    # numarasını bu damgadan bulur ve sonucu numarayla gönderir.
-    ffmpeg = subprocess.Popen(
-        [a.ffmpeg, "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-framerate",
-         "30", "-i", "-", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
-         "-g", "15", "-b:v", "3M", "-f", "mpegts", f"tcp://{a.kart}:{a.port}"], stdin=subprocess.PIPE)
+    kamera = Kamera(a)
+    H, W = kamera.son[0].shape[:2]
+    gw = min(a.gonder, W) // 2 * 2
+    gonder_boyut = (gw, int(round(H * gw / W / 2)) * 2)
+    print(f"Kamera {W}x{H}; karta {gonder_boyut[0]}x{gonder_boyut[1]}, {GONDER_FPS} FPS gönderiliyor: "
+          f"tcp://{a.kart}:{a.port}", flush=True)
+    gonderici = Gonderici(a, kamera, gonder_boyut)
     sonuclar = Sonuclar(a.kart, a.sonuc_portu)
     kayit = None
-    gonderilen = OrderedDict()          # kare numarası -> (görüntü, gönderilme anı)
     ayna = bool(a.ayna)
-    no, t_bas, gosterilen = 0, time.monotonic(), None
-    varislar = []
+    gosterilen_no, ekran, son_sonuc_ani = None, None, time.monotonic()
+    varislar, son_j = [], -1
     try:
-        while True:
-            if no > 0:
-                tamam, kare = kamera.read()
-                if not tamam:
-                    break
-            if video_fps:                                   # video: gerçek hızında
-                bekle = t_bas + no / video_fps - time.monotonic()
-                if bekle > 0:
-                    time.sleep(bekle)
-            try:
-                ffmpeg.stdin.write(kare.tobytes())
-            except (BrokenPipeError, OSError):
-                raise SystemExit("\nKarta bağlantı yok: kartta canli.py çalışıyor ve 'Akış bekleniyor' yazıyor mu? "
-                                 "IP doğru mu?")
-            gonderilen[no] = (kare, time.monotonic())
-            while len(gonderilen) > 150:
-                gonderilen.popitem(last=False)
-            no += 1
-
+        while not kamera.bitti:
+            if gonderici.hata is not None:
+                raise SystemExit("\nKarta bağlantı yok ya da koptu: kartta canli.py çalışıyor ve 'Akış bekleniyor' "
+                                 "yazıyor mu? IP doğru mu?")
             r = sonuclar.son()
-            if r is not None and r["i"] in gonderilen and (gosterilen is None or r["i"] != gosterilen[0]):
-                goruntu, t_gonder = gonderilen[r["i"]]
-                gecikme = (r["varis"] - t_gonder) * 1000
+            yeni = r is not None and r["i"] != gosterilen_no
+            if yeni:
+                gosterilen_no = r["i"]
                 varislar.append(r["varis"])
                 varislar = [v for v in varislar if r["varis"] - v < 2.0]
-                kart_fps = (len(varislar) - 1) / max(1e-6, varislar[-1] - varislar[0]) if len(varislar) > 1 else 0
-                durum = f"gecikme {gecikme:.0f} ms | kartta islenen {kart_fps:.1f} FPS"
-                gosterilen = (r["i"], yazilar(ciz(goruntu, r, ayna), r, gecikme, kart_fps, durum))
-            elif gosterilen is None or not sonuclar.bagli and time.monotonic() - t_bas > 3:
-                g = cv2.flip(kare, 1) if ayna else kare.copy()
-                durum = "sonuc bekleniyor (kart: canli.py, port 5001)" if not sonuclar.bagli else "bekleniyor"
-                gosterilen = (None, yazilar(g, None, 0, 0, durum))
-            if kayit is None and a.kaydet:
-                kayit = cv2.VideoWriter(a.kaydet, cv2.VideoWriter_fourcc(*"mp4v"), 30, (W, H))
-            if kayit is not None:
-                kayit.write(gosterilen[1])
-            if not a.pencere_yok:
-                cv2.imshow("Isaret dili - kart sonucu (q: cikis, a: ayna)", gosterilen[1])
-                tus = cv2.waitKey(1) & 0xFF
-                if tus in (ord("q"), 27):
-                    break
-                if tus == ord("a"):
-                    ayna = not ayna
+                eslesen = gonderici.al(r["i"])
+                if eslesen is not None:
+                    goruntu, t_yakala = eslesen
+                    son_sonuc_ani = time.monotonic()
+                    gecikme = (r["varis"] - t_yakala) * 1000
+                    kart_fps = (len(varislar) - 1) / max(1e-6, varislar[-1] - varislar[0]) if len(varislar) > 1 else 0
+                    durum = f"gecikme {gecikme:.0f} ms | kartta islenen {kart_fps:.1f} FPS"
+                    ekran = yazilar(ciz(goruntu, r, ayna), r, gecikme, kart_fps, durum)
+            if ekran is None or time.monotonic() - son_sonuc_ani > 1.0:    # sonuç gelmiyor: canlı görüntü
+                kare, _, j = kamera.son
+                if j != son_j:
+                    son_j = j
+                    g = cv2.flip(kare, 1) if ayna else kare.copy()
+                    durum = ("kart sonucu gecikiyor / bekleniyor" if sonuclar.bagli else
+                             "kart sonuclarina baglaniliyor (port 5001)")
+                    ekran = yazilar(g, None, 0, 0, durum)
+                    yeni = True
+            if yeni and a.kaydet:
+                if kayit is None:
+                    kayit = cv2.VideoWriter(a.kaydet, cv2.VideoWriter_fourcc(*"mp4v"), GONDER_FPS, (W, H))
+                kayit.write(ekran)
+            if a.pencere_yok:
+                time.sleep(0.01)
+                continue
+            cv2.imshow("Isaret dili - kart sonucu (q: cikis, a: ayna)", ekran)
+            tus = cv2.waitKey(10) & 0xFF
+            if tus in (ord("q"), 27):
+                break
+            if tus == ord("a"):
+                ayna = not ayna
     except KeyboardInterrupt:
         pass
     finally:
-        try:
-            ffmpeg.stdin.close()
-        except OSError:
-            pass
-        ffmpeg.wait(timeout=5)
+        gonderici.kapat()
         if kayit is not None:
             kayit.release()
-        kamera.release()
         if not a.pencere_yok:
             cv2.destroyAllWindows()
 
