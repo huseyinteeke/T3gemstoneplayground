@@ -263,6 +263,39 @@ class GriDunya:
         return cv2.LUT(rgb, self.lut)
 
 
+def ccm_bul(veri):
+    """DCC (VISS) dosyasındaki renk matrislerinin (CCM, her renk sıcaklığı için bir tane) bayt konumları.
+    Biçim: 3 satır x (3 katsayı + 1 boş) int16, ardından 3 int16 ofset; katsayılar 256 = 1,0 ve her satırın
+    toplamı 256'dır."""
+    a = np.frombuffer(veri[: len(veri) // 2 * 2], np.int16).astype(np.int64)
+    konumlar = []
+    for i in range(len(a) - 15):
+        m = a[[i, i + 1, i + 2, i + 4, i + 5, i + 6, i + 8, i + 9, i + 10]].reshape(3, 3)
+        if (np.abs(m.sum(1) - 256) <= 3).all() and (np.diag(m) > 256).all() and (m < 0).sum() >= 3:
+            konumlar.append(2 * i)
+    return konumlar
+
+
+def birim_ccm_dcc(kaynak, hedef):
+    """IMX219'un DCC'sindeki renk matrislerini birim matrisle değiştirip kopyalar. IMX219 matrisi IMX500'de maviden
+    çok fazla yeşil çıkarıyor: koyu ve orta tonlarda mavi 0'a kesiliyor (görüntü sarı-yeşil, beyaz dengesiyle de
+    düzelmiyor). Birim matrisle renkler biraz soluk ama kesilme yok; beyaz dengesi yazılımda (GriDunya)."""
+    veri = bytearray(open(kaynak, "rb").read())
+    konumlar = ccm_bul(veri)
+    if not konumlar:
+        raise RuntimeError(f"{kaynak}: renk matrisi bulunamadı")
+    birim = np.array([256, 0, 0, 0, 0, 256, 0, 0, 0, 0, 256, 0, 0, 0, 0], np.int16).tobytes()
+    for k in konumlar:
+        veri[k:k + len(birim)] = birim
+    os.makedirs(os.path.dirname(hedef), exist_ok=True)
+    gecici = hedef + ".part"
+    with open(gecici, "wb") as f:
+        f.write(veri)
+    os.chmod(gecici, 0o644)
+    os.replace(gecici, hedef)
+    return len(konumlar)
+
+
 class Imx500IspKamera(_Kaynak):
     """IMX500 (2024x1520, 30 FPS modu) -> tiovxisp -> tiovxmultiscaler -> 640x480 NV12 -> appsink.
     Çıkış doğrudan iskelet modelinin giriş boyutudur (ortak.poz_boyutu(2024, 1520)); eğitimdeki MSC taklidiyle aynı
@@ -273,7 +306,8 @@ class Imx500IspKamera(_Kaynak):
     W, H = 2024, 1520
     DCC = "/opt/imaging/imx219/linear"   # IMX500 için DCC yok; IMX219'unki ödünç (renk GriDunya ile düzeltilir)
 
-    def __init__(self, cikis=(640, 480), dcc="1920x1080", uv_ters=True, beyaz_dengesi=True, en_fazla_fps=30.0):
+    def __init__(self, cikis=(640, 480), dcc="1920x1080", uv_ters=True, beyaz_dengesi=True, en_fazla_fps=30.0,
+                 birim_ccm=True):
         super().__init__()
         import subprocess
         import gi
@@ -304,10 +338,16 @@ class Imx500IspKamera(_Kaynak):
         subprocess.run(["v4l2-ctl", "-d", sensor, "--set-ctrl", "exposure=2600,analogue_gain=700"], check=True)
 
         D = self.DCC
+        viss = f"{D}/dcc_viss_10b_{dcc}.bin"
+        if birim_ccm:
+            yeni = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dcc", f"dcc_viss_10b_{dcc}_birim_ccm.bin")
+            if not os.path.exists(yeni):
+                print(f"Birim renk matrisli DCC: {birim_ccm_dcc(viss, yeni)} matris değişti -> {yeni}", flush=True)
+            viss = yeni
         hat = (f"v4l2src device={video} io-mode=5 ! queue max-size-buffers=2 leaky=downstream ! "
                f"video/x-bayer,width={self.W},height={self.H},format=rggb10 ! "
                f"tiovxisp sensor-name=SENSOR_SONY_IMX219_RPI format-msb=9 "
-               f"dcc-isp-file={D}/dcc_viss_10b_{dcc}.bin sink_0::dcc-2a-file={D}/dcc_2a_10b_{dcc}.bin "
+               f"dcc-isp-file={viss} sink_0::dcc-2a-file={D}/dcc_2a_10b_{dcc}.bin "
                f"sink_0::device={sensor} ! video/x-raw,format=NV12 ! "
                f"tiovxmultiscaler ! video/x-raw,format=NV12,width={self.cw},height={self.ch} ! "
                f"appsink name=cikis max-buffers=1 drop=true sync=false emit-signals=false")
@@ -316,7 +356,7 @@ class Imx500IspKamera(_Kaynak):
         if self.boru.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             raise SystemExit("HATA: ISP hattı başlatılamadı")
         self.ad = (f"IMX500 donanım hattı (ISP + 2A + MSC -> {self.cw}x{self.ch}"
-                   f"{', yazılım beyaz dengesi' if self.wb else ''})")
+                   f"{', birim CCM' if birim_ccm else ''}{', yazılım beyaz dengesi' if self.wb else ''})")
         self.olculen_fps = 0.0
         self._baslat(self._calis)
 
