@@ -1,0 +1,371 @@
+# canli_tani.py — kameradan canlı işaret dili tanıma (T3 Gemstone O1).
+#
+#   Kamera (IMX500) -> ISP + MSC (VPAC) -> uzun kenar 512 -> 15 FPS kare seçimi -> 640x640 gri tuval (sol üst)
+#   -> iskelet (C7x_2) + el kırpması ve el modeli (C7x_1) -> son 32 kare (~2,1 s) -> zaman modeli -> kelime
+#   (v3: Türk İşaret Dili, 20 kelime + "isaret_yok")
+#
+# Sonuç terminale yazılır ve tarayıcıda görüntülenir: http://<BIND>:<port> (iskelet noktaları, kelime, olasılıklar).
+# "İşaret yok": en yüksek olasılık --esik'in altındaysa, son pencerenin çoğunda el görünmüyorsa ya da en olası sınıf
+# "isaret_yok" ise kelime yazılmaz.
+#
+# Kullanım (TIDL root ister):
+#   sudo BIND=<kart-IP> python3 canli_tani.py                       IMX500 kamerası
+#   sudo BIND=<kart-IP> python3 canli_tani.py --kaynak video.mp4    kamera yerine video dosyası (deneme)
+#   python3 canli_tani.py --kaynak video.mp4 --cpu --arm --sure 20  root'suz duman testi (modeller A53'te float)
+
+import argparse
+import os
+import threading
+import time
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+KOK = Path(__file__).resolve().parent
+import ortak    # noqa: E402
+import tanima   # noqa: E402
+import kamera   # noqa: E402
+from ortak import KELIMELER, N, EL_OZ  # noqa: E402
+
+CUBUK = 5          # ekranda olasılığı gösterilen kelime sayısı (en olasılar)
+DIGER = ortak.ISARET_YOK   # "işaret yok" sınıfı (başka işaret, durgun duruş, kişi yok): kelime olarak yazılmaz
+
+KOL = ((5, 7), (7, 9), (6, 8), (8, 10), (5, 6))   # omuz-dirsek-bilek, omuz-omuz
+# El noktaları (MediaPipe): 0 bilek, 1-4 başparmak, 5-8 işaret, 9-12 orta, 13-16 yüzük, 17-20 serçe
+EL_BAG = ((0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10), (10, 11), (11, 12),
+          (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (17, 18), (18, 19), (19, 20), (0, 17))
+EL_AD = ("sol", "sag")                             # kişinin kendi solu/sağı (COCO); kamera aynalı değil
+EL_RENK = ((255, 80, 255), (255, 200, 0))          # BGR: sol macenta, sağ camgöbeği
+SAKLA = 4 * N                                      # bellekte tutulan kare sayısı
+
+
+# ------------------------------------------------------------------------------------------------
+# Tarayıcı görüntüsü (MJPEG)
+# ------------------------------------------------------------------------------------------------
+
+class Yayin:
+    def __init__(self, adres, port):
+        self.jpeg, self.sayac = None, 0
+        self.kosul = threading.Condition()
+        yayin = self
+
+        class Isleyici(BaseHTTPRequestHandler):
+            def do_GET(s):
+                if s.path == "/":
+                    veri = (b"<!doctype html><meta charset=utf-8><title>Isaret dili</title>"
+                            b"<body style='margin:0;background:#111'><img src='/akis' "
+                            b"style='width:100%;max-height:100vh;object-fit:contain'>")
+                    s.send_response(200)
+                    s.send_header("Content-Type", "text/html")
+                    s.send_header("Content-Length", str(len(veri)))
+                    s.end_headers()
+                    s.wfile.write(veri)
+                    return
+                if s.path == "/ham.nv12" and getattr(yayin.kaynak, "son_ham", None) is not None:
+                    veri = yayin.kaynak.son_ham.tobytes()    # renk ayarı için ham kamera karesi (NV12)
+                    s.send_response(200)
+                    s.send_header("Content-Type", "application/octet-stream")
+                    s.send_header("Content-Length", str(len(veri)))
+                    s.end_headers()
+                    s.wfile.write(veri)
+                    return
+                if s.path != "/akis":
+                    s.send_error(404)
+                    return
+                s.send_response(200)
+                s.send_header("Content-Type", "multipart/x-mixed-replace; boundary=kare")
+                s.send_header("Cache-Control", "no-store")
+                s.end_headers()
+                son = -1
+                try:
+                    while True:
+                        with yayin.kosul:
+                            yayin.kosul.wait_for(lambda: yayin.sayac != son, timeout=5)
+                            son, veri = yayin.sayac, yayin.jpeg
+                        if veri is None:
+                            continue
+                        s.wfile.write(b"--kare\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                                      + str(len(veri)).encode() + b"\r\n\r\n" + veri + b"\r\n")
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+            def log_message(*_):
+                pass
+
+        self.sunucu = ThreadingHTTPServer((adres, port), Isleyici)
+        self.sunucu.daemon_threads = True
+        threading.Thread(target=self.sunucu.serve_forever, daemon=True).start()
+
+        # Ekran tanımadan bağımsız: kameranın her yeni karesi, tanımanın son sonuçlarıyla çizilip sıkıştırılır
+        # (görüntü kamera hızında akar; JPEG ~10-45 ms tanıma döngüsünü bekletmez).
+        self.sonuc = (None, None, None, 0.0, 0.0, 0.0, None)   # noktalar, karar, p, el_orani, fps, ms, eller
+        self.kaynak, self.donustur = None, None
+
+    def baslat(self, kaynak, donustur):
+        self.kaynak, self.donustur = kaynak, donustur
+        threading.Thread(target=self._ciz_sikistir, daemon=True).start()
+
+    def _ciz_sikistir(self):
+        son = 0
+        while True:
+            try:
+                sayac, _, rgb = self.kaynak.son()
+            except RuntimeError:
+                return
+            if rgb is None or sayac == son:
+                time.sleep(0.005)
+                continue
+            son = sayac
+            ok, j = cv2.imencode(".jpg", ciz(self.donustur(rgb), *self.sonuc), [cv2.IMWRITE_JPEG_QUALITY, 75])
+            if ok:
+                with self.kosul:
+                    self.jpeg, self.sayac = j.tobytes(), self.sayac + 1
+                    self.kosul.notify_all()
+
+
+def ciz(rgb, noktalar, karar, p, el_orani, fps, ms, eller=None):
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    h, w = bgr.shape[:2]
+    k = max(1, w // 500)
+    if noktalar is not None:
+        for a, b in KOL:
+            if noktalar[a, 2] > 0.3 and noktalar[b, 2] > 0.3:
+                cv2.line(bgr, tuple(int(v) for v in noktalar[a, :2]), tuple(int(v) for v in noktalar[b, :2]),
+                         (0, 200, 255), 2 * k)
+        for x, y, g in noktalar:
+            if g > 0.3:
+                cv2.circle(bgr, (int(x), int(y)), 4 * k, (0, 255, 0), -1)
+    for i, el in enumerate(eller or ()):               # el kutusu + C7x'teki el modelinin 21 noktası
+        if el is None:
+            continue
+        renk = EL_RENK[i]
+        cv2.polylines(bgr, [np.round(el["kutu"]).astype(np.int32)], True, renk, 1 * k)
+        if el["n"] is not None:
+            n = np.round(el["n"]).astype(np.int32)
+            for a, b in EL_BAG:
+                cv2.line(bgr, tuple(n[a]), tuple(n[b]), renk, 1 * k)
+            for x, y in n:
+                cv2.circle(bgr, (int(x), int(y)), 2 * k, (255, 255, 255), -1)
+        x0, y0 = np.round(el["kutu"][0]).astype(int)
+        cv2.putText(bgr, f"{EL_AD[i]} {el['var']:.2f}", (int(x0), max(int(y0) - 6 * k, 70 * k)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5 * k, renk, 1 * k)
+    cv2.rectangle(bgr, (0, 0), (w, 60 * k), (0, 0, 0), -1)
+    metin = karar.upper() if karar else "-"
+    cv2.putText(bgr, metin, (12 * k, 45 * k), cv2.FONT_HERSHEY_SIMPLEX, 1.5 * k,
+                (80, 255, 80) if karar else (160, 160, 160), 3 * k)
+    cv2.putText(bgr, f"{fps:.1f} FPS  {ms:.0f} ms/kare  el %{100 * el_orani:.0f}", (w - 330 * k, 38 * k),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.6 * k, (220, 220, 220), 1 * k)
+    if p is not None:                                # olasılık çubukları: en olası CUBUK kelime
+        sira = np.argsort(-p)[:CUBUK]
+        for i, (kel, q) in enumerate((KELIMELER[j], p[j]) for j in sira):
+            y = h - (len(sira) - i) * 26 * k
+            cv2.rectangle(bgr, (10 * k, y), (10 * k + int(200 * k * q), y + 18 * k), (0, 160, 255), -1)
+            cv2.putText(bgr, f"{kel} {q:.2f}", (14 * k, y + 14 * k), cv2.FONT_HERSHEY_SIMPLEX, 0.5 * k,
+                        (255, 255, 255), 1 * k)
+    return bgr
+
+
+# ------------------------------------------------------------------------------------------------
+
+def kirp(tanici):
+    """Canlıda listeler sınırsız büyümesin: son SAKLA kare tutulur (el özellikleri iskeletlerle hizalı kalır)."""
+    fazla = len(tanici.iskeletler) - SAKLA
+    if fazla > 0:
+        del tanici.iskeletler[:fazla]
+        del tanici.el_ozellikleri[:fazla]
+    if len(tanici.sureler) > SAKLA:
+        del tanici.sureler[:len(tanici.sureler) - SAKLA]
+
+
+def dondur(yuv, rgb, aci, ayna):
+    k = (aci // 90) % 4
+    if k:
+        yuv = tuple(np.ascontiguousarray(np.rot90(a, k)) for a in yuv)
+        rgb = np.ascontiguousarray(np.rot90(rgb, k))
+    if ayna:
+        yuv = tuple(np.ascontiguousarray(a[:, ::-1]) for a in yuv)
+        rgb = np.ascontiguousarray(rgb[:, ::-1])
+    return yuv, rgb
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--kaynak", default="imx500-isp",
+                    help="'imx500-isp' (donanım ISP + ölçekleyici, varsayılan), 'imx500' (CPU'da renk) ya da video dosyası")
+    ap.add_argument("--uv-duz", action="store_true", help="imx500-isp: U, V düzeltmesini kapat (renkler ters çıkarsa)")
+    ap.add_argument("--ccm-ozgun", action="store_true", help="IMX219'un renk matrisini olduğu gibi kullan (eski)")
+    ap.add_argument("--wb-kapali", action="store_true", help="imx500-isp: yazılım beyaz dengesini kapat")
+    ap.add_argument("--dcc", default="1920x1080", choices=("1920x1080", "1640x1232"), help="imx500-isp: ödünç DCC")
+    ap.add_argument("--onnx", default=str(KOK / "onnx"))
+    ap.add_argument("--artifacts", default=str(KOK / "artifacts_16"))
+    ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
+    ap.add_argument("--yok-kayma", type=float, default=0.0,
+                    help="'isaret_yok' logit'inden çıkarılır: büyüdükçe kelimeler daha az kaçırılır, yanlış alarm artar")
+    ap.add_argument("--esik", type=float, default=0.6, help="kelime yazmak için en düşük olasılık")
+    ap.add_argument("--el-esik", type=float, default=0.25, help="pencerede elin görünmesi gereken kare oranı")
+    ap.add_argument("--yumusat", type=int, default=3, help="ortalaması alınan son tahmin sayısı")
+    ap.add_argument("--dondur", type=int, default=0, choices=(0, 90, 180, 270), help="görüntüyü döndür (derece)")
+    ap.add_argument("--ayna", action="store_true", help="görüntüyü yatay çevir")
+    ap.add_argument("--el-yaz", type=int, default=15, metavar="K",
+                    help="el modelinin (C7x) 21 noktasını her K işlenen karede bir terminale yaz (15 = saniyede bir); 0 = yazma")
+    ap.add_argument("--kamera-fps", type=float, default=40.0,
+                    help="imx500-isp: kamera iş parçacığının işleyeceği en yüksek kare hızı (sensör 30 FPS verir). Düşürmek "
+                         "A53'te CPU boşaltır ama modele seçilen karelerin aralığı daha düzensiz olur")
+    ap.add_argument("--bilek-esik", type=float, default=None,
+                    help="DENEY: el modelinin çalışması için iskelet bileğinin en düşük güveni (varsayılan "
+                         f"{ortak.EL_ESIK}); düşürmek yüze yakın ellerde kutuyu daha sık çıkarır")
+    ap.add_argument("--el-var-esik", type=float, default=None,
+                    help=f"DENEY: el modelinin 'el var' skorunun eşiği (varsayılan {ortak.EL_VAR_ESIK})")
+    ap.add_argument("--kaydet", type=int, default=0, metavar="K",
+                    help="DENEY: her K işlenen karede bir, iskelet modelinin girişini ve C7x çıktısını canli_kayit/ "
+                         "klasörüne yaz (poz_karsilastir.py: float modelle karşılaştırma). Yüz içerir, repoya konmaz")
+    ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--sure", type=float, default=0, help="saniye; 0 = Ctrl+C'ye kadar")
+    a = ap.parse_args()
+    if a.bilek_esik is not None:
+        ortak.EL_ESIK = a.bilek_esik            # ortak.el_kutulari modül değişkenini okur
+    if a.el_var_esik is not None:
+        ortak.EL_VAR_ESIK = a.el_var_esik       # ortak.el_ozelligi ve çizim aynı değişkeni okur
+    if a.bilek_esik is not None or a.el_var_esik is not None:
+        print(f"DENEY: bilek eşiği {ortak.EL_ESIK}, el var eşiği {ortak.EL_VAR_ESIK} (eğitimdekinden farklı: "
+              "doğruluğu ayrıca doğrula)", flush=True)
+    kayit_klasoru = KOK / "canli_kayit"
+    if a.kaydet:
+        kayit_klasoru.mkdir(exist_ok=True)
+        os.chmod(kayit_klasoru, 0o777)               # sudo ile çalışsa da kullanıcı dosyaları okuyup silebilsin
+        print(f"DENEY: her {a.kaydet}. karede iskelet girişi {kayit_klasoru} klasörüne yazılacak", flush=True)
+    t = time.perf_counter()
+    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma)
+    print(f"Modeller yüklendi ({'A53 float' if a.cpu else 'C7x TIDL'}), {time.perf_counter() - t:.1f} s", flush=True)
+
+    if a.kaynak == "imx500-isp":
+        try:
+            kaynak = kamera.kaynak_ac(a.kaynak, cikis=ortak.poz_boyutu(kamera.Imx500IspKamera.W, kamera.Imx500IspKamera.H),
+                                       uv_ters=not a.uv_duz, beyaz_dengesi=not a.wb_kapali, dcc=a.dcc,
+                                       birim_ccm=not a.ccm_ozgun, en_fazla_fps=a.kamera_fps)
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            print(f"UYARI: donanım kamera hattı açılamadı ({e}); CPU'da renk işleyen yola geçiliyor", flush=True)
+            kaynak = kamera.kaynak_ac("imx500")
+    else:
+        kaynak = kamera.kaynak_ac(a.kaynak)
+    poz_hazir = getattr(kaynak, "poz_hazir", False)
+    adres = os.environ.get("BIND", "127.0.0.1")
+    yayin = Yayin(adres, a.port)
+    yayin.baslat(kaynak, lambda rgb: dondur((rgb[..., 0],), rgb, a.dondur, a.ayna)[1])
+    print(f"Kaynak: {kaynak.ad}; ölçekleme: {'kamera hattında (VPAC MSC)' if poz_hazir else 'A53 (cv2)'}; "
+          f"görüntü: http://{adres}:{a.port}", flush=True)
+    if adres == "127.0.0.1":
+        print("  (tarayıcıdan bakmak için BIND=<kartın IP'si> ver; sayfa şifresizdir, güvendiğin ağda aç)", flush=True)
+
+    aralik = 1.0 / ortak.HEDEF_FPS
+    gecmis = deque(maxlen=max(1, a.yumusat))
+    son_sayac, sonraki = 0, time.perf_counter()
+    karar, onceki_karar, p, el_orani, noktalar, fps = None, None, None, 0.0, None, 0.0
+    islenen, t_bas, t_rapor, kare_ms = 0, time.perf_counter(), time.perf_counter(), deque(maxlen=30)
+    try:
+        while not a.sure or time.perf_counter() - t_bas < a.sure:
+            sayac, yuv, rgb = kaynak.son()
+            simdi = time.perf_counter()
+            if yuv is None or sayac == son_sayac:
+                if getattr(kaynak, "bitti", False):
+                    break
+                time.sleep(0.003)
+                continue
+            son_sayac = sayac
+            if simdi < sonraki:       # bu kare tanımaya girmez (ekran ayrı iş parçacığında kameradan beslenir)
+                continue
+            # kareler eğitimdeki gibi 15 FPS'te seçilir; geride kalınırsa beklenmez
+            sonraki = max(sonraki + aralik, simdi - aralik)
+            yuv, rgb = dondur(yuv, rgb, a.dondur, a.ayna)
+
+            t1 = time.perf_counter()
+            if poz_hazir:
+                # kamera hattı (MSC) çıkışı zaten uzun kenarı 512 olan görüntü: 640x640 gri tuvale sol üste yerleştir
+                y_, u_, v_ = yuv
+                Y, UV = ortak.poz_tuvali(y_, np.stack([u_, v_], axis=-1))
+                olcek, akis_olcek = y_.shape[1] / kaynak.W, 1.0
+            else:
+                # kamera dışı kaynaklar (CPU demosaik, video): cv2 ile uzun kenar 512'ye küçült (MSC'nin yaklaşığı)
+                gh, gw = rgb.shape[:2]
+                pw, ph = ortak.poz_boyutu(gw, gh)
+                kucuk = cv2.resize(rgb, (pw, ph), interpolation=cv2.INTER_AREA)
+                y_, u_, v_ = kamera.i420_duzlemler(cv2.cvtColor(kucuk, cv2.COLOR_RGB2YUV_I420), pw, ph)
+                Y, UV = ortak.poz_tuvali(y_, np.stack([u_, v_], axis=-1))
+                olcek, akis_olcek = pw / gw, pw / gw
+            g = (Y, UV, olcek)
+            tanici.kare(*g)
+            if a.kaydet and islenen % a.kaydet == 0 and tanici.bekleyen is not None:
+                tid = tanici.bekleyen[2]                 # C7x'in bu kare için bulduğu 11 nokta (640'lık giriş, güven 0..1)
+                np.savez(kayit_klasoru / f"k{islenen:06d}.npz", Y=Y, UV=UV, tidl=np.full((11, 3), np.nan, np.float32)
+                         if tid is None else tid.astype(np.float32))
+            noktalar = None
+            if tanici.eller and tanici.bekleyen is not None and tanici.bekleyen[2] is not None:
+                noktalar = tanici.bekleyen[2].copy()
+                noktalar[:, :2] /= akis_olcek            # 640'lık girişten ekrandaki kareye
+            eller_ciz = None
+            if tanici.eller and tanici.son_eller:
+                # son_eller: el modelinin (C7x_1) en son bitirdiği kare (ardışık düzende iskeletten bir kare geride)
+                eller_ciz = []
+                for el in tanici.son_eller:
+                    if el is None:
+                        eller_ciz.append(None)
+                        continue
+                    kutu, n, var = el
+                    cx, cy, kenar, aci = kutu
+                    tq = np.round(aci / np.deg2rad(ortak.EL_DONUS)) * np.deg2rad(ortak.EL_DONUS) if ortak.EL_DONUS else 0.0
+                    c, sn = np.cos(tq), np.sin(tq)
+                    yar = kenar / 2
+                    koseler = np.array([[-yar, -yar], [yar, -yar], [yar, yar], [-yar, yar]]) @ np.array([[c, sn], [-sn, c]])
+                    n_giris = ortak.el_noktalari_giriste(kutu, n) if var >= ortak.EL_VAR_ESIK else None
+                    eller_ciz.append({"kutu": (koseler + [cx, cy]) / akis_olcek, "var": var, "ham": n,
+                                      "n": None if n_giris is None else n_giris / akis_olcek, "merkez": (cx, cy, kenar)})
+                if a.el_yaz and islenen % a.el_yaz == 0:
+                    for i, el in enumerate(eller_ciz):
+                        if el is not None and el["n"] is not None:
+                            nk = " ".join(f"{x:.0f},{y:.0f}" for x, y in el["n"])
+                            print(f"[{time.strftime('%H:%M:%S')}] EL {EL_AD[i]} var={el['var']:.2f} "
+                                  f"kutu=({el['merkez'][0]:.0f},{el['merkez'][1]:.0f},{el['merkez'][2]:.0f}) "
+                                  f"21 nokta (x,y piksel): {nk}", flush=True)
+            kirp(tanici)
+
+            if len(tanici.el_ozellikleri) >= N:
+                gecmis.append(tanici.son_pencere())
+                p = np.mean(gecmis, axis=0)
+                el = np.stack(tanici.el_ozellikleri[-N:])
+                el_orani = float(((el[:, EL_OZ - 1] > 0) | (el[:, -1] > 0)).mean())
+                karar = KELIMELER[int(p.argmax())] if p.max() >= a.esik and el_orani >= a.el_esik else None
+                if karar == DIGER:                       # "başka işaret / işaret yok" sınıfı: kelime yazılmaz
+                    karar = None
+            kare_ms.append((time.perf_counter() - t1) * 1000)
+            islenen += 1
+
+            if karar != onceki_karar:
+                if karar:
+                    print(f"[{time.strftime('%H:%M:%S')}] {karar.upper()} ({p.max():.2f})", flush=True)
+                onceki_karar = karar
+            fps = islenen / max(time.perf_counter() - t_bas, 1e-6)
+            yayin.sonuc = (noktalar, karar, None if p is None else p.copy(), el_orani, fps, float(np.mean(kare_ms)),
+                           eller_ciz)
+
+            if time.perf_counter() - t_rapor > 10:
+                t_rapor = time.perf_counter()
+                s = np.array(tanici.sureler)
+                kam = getattr(kaynak, "olculen_fps", 0)
+                print(f"  {fps:.1f} işlenen FPS (hedef {ortak.HEDEF_FPS:g}){f', kamera {kam:.1f} FPS' if kam else ''}; "
+                      f"kare {np.mean(kare_ms):.0f} ms (iskelet {s[:, 0].mean():.0f}, el {s[:, 1].mean():.0f}, elin A53 payı {s[:, 3].mean():.1f})",
+                      flush=True)
+                if fps < 0.9 * ortak.HEDEF_FPS:
+                    print("  UYARI: hedef FPS'in altında; pencere 2,1 s'den uzun sürer, doğruluk düşebilir", flush=True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        kaynak.kapat()
+        yayin.sunucu.shutdown()
+        print(f"{islenen} kare işlendi", flush=True)
+
+
+if __name__ == "__main__":
+    main()

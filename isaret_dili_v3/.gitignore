@@ -11,3 +11,7 @@ autsl/
 sonuc_v3/
 sonuc_son/
 onnx/ti/
+# TI'ın IMX219 DCC dosyasından türetilir (kamera.py çalışırken üretir)
+dcc/
+vpac_kontrol.npz
+canli_kayit/
