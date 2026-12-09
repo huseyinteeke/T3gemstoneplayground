@@ -101,7 +101,7 @@ def veri_yukle(klasor, el="q90", fps=15, el_var_esik=None):
         else:
             e = np.zeros((len(sira), ortak.E), np.float32)
         etiket = str(d["etiket"])
-        klipler.append(dict(dosya=os.path.basename(yol), bolum=str(d["bolum"]), isaretci=str(d["isaretci"]),
+        klipler.append(dict(dosya=os.path.basename(yol), bolum=str(d["bolum"]), isaretci=ortak.isaretci_adi(str(d["klip"])),
                             kelime=etiket, etiket=KELIMELER.index(etiket), autsl_ad=str(d["autsl_ad"]),
                             olumsuz_grup=str(d["olumsuz_grup"]), iskelet=isk.astype(np.float32),
                             el=e.astype(np.float32), el_var=el is not None and f"el_{el}_noktalar" in d.files,

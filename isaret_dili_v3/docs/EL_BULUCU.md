@@ -65,6 +65,32 @@ kaçırılıyor, takip bunu kapatıyor.
 Denenip bırakılan: avuç modelini daha büyük girişle çalıştırmak (256, 320, 384). Eller büyüyünce bulma oranı arttı
 sanılıyordu, ölçümde düştü (yüze yakın: 192'de 0,77, 384'te 0,53).
 
+## Zaman modelinin yeniden eğitimi (10 Aralık 2026)
+
+El özellikleri kırpma kenarına bölündüğü için yeni kırpmayla özellikler yeniden çıkarıldı (3658 klip, üç tür: q90,
+avuc, avuct) ve zaman modeli yeniden eğitildi. Önceki v3 modeli yeni kırpmanın özellikleriyle 0,882 -> 0,781'e
+düşüyordu: yeniden eğitim şart.
+
+| Model (AUTSL test: 306 kelime + 120 işaret olmayan) | 19 kelime | İşaret olmayana "işaret yok" | Genel |
+|---|:---:|:---:|:---:|
+| **S5: takip + avuç + iskelet yedeği (son model)** | **0,925** | **0,792** | **0,887** |
+| S4: aynı veri, eski kırpma | 0,954 | 0,692 | 0,880 |
+| Önceki v3 modeli | 0,882 | 0,775 | 0,852 |
+
+Gruplu çapraz doğrulama (37 işaretçi, 5 kat, 2 tohum, 60 dönem): S4 0,851; S5 0,855; S5a (yalnız avuç) 0,853;
+"el var" eşiği 0,4: 0,850; 0,3: 0,849. Farklar tohumlar arası farktan (~1,3 puan) küçük: AUTSL doğruluğu düşmedi,
+eşik 0,5'te kaldı. Zaman modeli derlemesi: 30/31 düğüm C7x'te (son Gemm bilerek A53'te), kart taklidinde 50/50 aynı karar.
+
+## Açık iş: avuç bulucunun kart taklidi
+
+Avuç bulucu 1 alt grafikte, 144/144 düğüm C7x'te derlendi (8 bit, ön kısım ve çıkışlar 16 bit; başlık 29 04 25 20).
+TIDL derlerken her PReLU için "bias cannot be found ... Random bias" uyarısı veriyor. Etkisi PC'deki TIDL taklidiyle
+ölçülemedi: taklit bu modelde kare başına dakikalar sürüyor (gövde tek başına da). Kartta ilk iş:
+`python3 kart_tani.py benim_testlerim` çıktısındaki el bulma oranı ve `kare_basina_avuc_ms`; `--el-bulucu iskelet`
+ile karşılaştır. Avuç tespitleri saçma çıkarsa PReLU'yu Relu + Mul (eğim) + Add ile yeniden yazıp derle
+(`avuc_hazirla.py`, `mediapipe()`), ya da avucu 16 bit derle. Betikler: ~/isaret_v3_calisma/betikler/ (avuc_emu*.py,
+govde_test.py, PC'ye özel).
+
 ## Yeniden üretme
 
 ```

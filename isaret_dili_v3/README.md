@@ -1,11 +1,17 @@
 # İşaret dili tanıma v3: kartta test
 
-Türk İşaret Dili'nden 20 kelimeyi ve "işaret yok" durumunu videodan tanıyan final model. Eğitilmiş ağırlıklar,
+Türk İşaret Dili'nden 19 kelimeyi ve "işaret yok" durumunu videodan tanıyan final model. Eğitilmiş ağırlıklar,
 ONNX dosyaları ve kart için derlenmiş modeller bu klasörde hazır: **eğitim ve derleme gerekmez.**
 Model belgesi (FINAL_MODEL.md) ve bütün ölçümler sonraki güncellemede eklenecek; şimdilik özet aşağıda.
 
 Kelimeler: selam, tesekkur, evet, hayir, tamam, yardim, ozur_dilemek, hoscakal, anne, baba, arkadas, ev, okul,
-doktor, hastane, telefon, icmek, yemek, nasil, nerede ve isaret_yok.
+doktor, telefon, icmek, yemek, nasil, nerede ve isaret_yok ("hastane" 9 Aralık 2026'da çıkarıldı).
+
+**El kırpması (10 Aralık 2026):** eller artık iskeletten bağımsız bir avuç bulucuyla (MediaPipe palm detection,
+C7x_2'de iskeletten hemen sonra, ~4,7 ms) ve önceki karenin el noktalarıyla (takip) bulunur; iskeletin dirsekten
+kurduğu kutu yalnız dirsek görünürken yedektir. Kamera yakınken (dirsekler kadraj dışında) eski yol elleri
+kaybediyordu. Ayrıntı ve ölçümler: [docs/EL_BULUCU.md](docs/EL_BULUCU.md). Eski yol: `--el-bulucu iskelet`
+(bu zaman modeli yeni yolla eğitildi; eski yolla doğruluk düşer).
 
 ## Kartta (T3 Gemstone O1)
 
@@ -117,17 +123,24 @@ Her videonun sonunda kartın kararı (DOGRU / YANLIS) 1,5 sn ekranda kalır.
 
 ## Şimdiki sonuçlar (AUTSL test: eğitimde olmayan 6 işaretçi)
 
-Son model: 3 modelin topluluğu, 200 dönem (dönem sayısı AUTSL val'de seçildi).
+Son model (S5, 10 Aralık 2026): 3 modelin topluluğu, 200 dönem; el kırpması avuç bulucu + takip. Veri: v2'nin
+AUTSL klipleri (19 kelime: 3021 klip; "işaret yok": 40 başka işaretten 640 klip). Aynı test setinde (306 kelime +
+120 işaret olmayan klip), PC, float:
 
-| `--yok-kayma` | Doğru kelime (323 klip) | Kelimeye "işaret yok" deme | Başka işarete kelime deme (300 klip) |
-|:---:|:---:|:---:|:---:|
-| 0 (varsayılan) | 0,889 | %9,6 | %14,7 |
-| 1 | 0,935 | %5,0 | %22,3 |
-| 2 | 0,972 | %1,2 | %37,0 |
+| Model | 19 kelime | Kelimeye "işaret yok" deme | İşaret olmayana "işaret yok" | Genel |
+|---|:---:|:---:|:---:|:---:|
+| **S5 (bu model)** | **0,925** | %4,2 | **0,792** | **0,887** |
+| S4: aynı veri, eski (iskelet) el kırpması | 0,954 | %3,6 | 0,692 | 0,880 |
+| Önceki v3 modeli (21 sınıf; hastane çıkışı atılarak) | 0,882 | %10,1 | 0,775 | 0,852 |
 
-Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 50/50 aynı karar verdi.
+Eğitim havuzunda işaretçiye göre gruplu 5 katlı çapraz doğrulama (2 tohum, 60 dönem): S4 0,851, S5 0,855, yalnız avuç
+0,853, "el var" eşiği 0,4: 0,850, 0,3: 0,849 (farklar tohumlar arası farktan küçük; eşik 0,5'te kaldı).
+AUTSL'de dirsekler hep kadrajda olduğu için yeni el kırpmasının asıl kazancı burada görünmez; kart gibi koşulda
+(dirsekler kadraj dışında) el bulma oranı 0,43 -> 0,72 (docs/EL_BULUCU.md).
 
-**Kartta ölçüm (T3 Gemstone O1, 8 Aralık 2026).** AUTSL testinden 80 etiketli klip (kelime başına 3 + 20 işaret
+Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 50/50 aynı karar verdi (olasılık farkı en çok 0,004).
+
+**Kartta ölçüm (önceki model ve eski el kırpması, 8 Aralık 2026).** AUTSL testinden 80 etiketli klip (kelime başına 3 + 20 işaret
 olmayan; eğitimde olmayan işaretçiler):
 
 | | Kart | PC (float) |
@@ -155,12 +168,12 @@ Kartın nicemlenmiş modelleriyle tahmin (Ubuntu/WSL, TI ortamı): [docs/BENIOKU
 
 | Yol | İçerik |
 |---|---|
-| `kart_tani.py`, `canli.py`, `ortak.py`, `tanima.py` | Kartta çalışan kod (`canli.py`: kameradan canlı tanıma) |
+| `kart_tani.py`, `canli.py`, `ortak.py`, `tanima.py`, `el_bulucu.py`, `avuc_hazirla.py` | Kartta çalışan kod (`canli.py`: kameradan canlı tanıma; `el_bulucu.py`: avuç bulucunun çözümü ve el kırpması) |
 | `izle.py` | MacBook'ta: kamerayı karta gönderir, kartın sonuçlarını görüntünün üzerine çizer |
 | `ciz_video.py` | Bilgisayarda: `kart_tani.py --kareler` sonuçlarını test videolarının üzerine çizer (mp4) |
 | `hiz_olc.py` | Kartta modellerin süresini parça parça ölçer (kopyalama, C7x hesabı, A53 payı); video gerekmez |
-| `onnx/` | zaman, el ve iskelet modeli (ONNX; girişler NV12). `el_kirpik.onnx`: yalnız `--a53-kirpma` için |
-| `artifacts_16/` | Kart için derlenmiş modeller (TIDL; zaman 16 bit, iskelet 8 bit, el karışık: kırpma ve çıkış katmanları 16 bit, gövde 8 bit). Zaman modelinin son katmanı A53'te çalışır |
+| `onnx/` | zaman, el, iskelet modeli ve avuç bulucu (`avuc.onnx`) (ONNX; girişler NV12). `el_kirpik.onnx`: yalnız `--a53-kirpma` için |
+| `artifacts_16/` | Kart için derlenmiş modeller (TIDL; zaman 16 bit, iskelet ve avuç 8 bit, el karışık: kırpma ve çıkış katmanları 16 bit, gövde 8 bit). Zaman modelinin son katmanı A53'te çalışır |
 | `artifacts_deneme/` | Karşılaştırma için el modelinin 16 bit derlemesi (kartta 2,6 kat yavaş, aynı doğruluk) |
 | `zaman_modeli.pt`, `siniflar.txt` | Eğitilmiş zaman modeli (PyTorch, 3 tohum; ONNX'te ortalamaları), sınıf sırası |
 | `test_et.py`, `emule_et.py` | PC'de test ve kart taklidi |

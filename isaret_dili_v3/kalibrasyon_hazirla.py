@@ -63,7 +63,7 @@ satirlar = [s for s in csv.DictReader(open(os.path.join(veri, "secim.csv"), enco
 isaretciler = {}
 for i in rng.permutation(len(satirlar)):
     s = satirlar[i]
-    isaretciler.setdefault(s["klip"].split("_")[0], []).append(s)
+    isaretciler.setdefault(ortak.isaretci_adi(s["klip"]), []).append(s)
 sira = sorted(isaretciler)
 rng.shuffle(sira)
 print(f"{len(sira)} eğitim işaretçisi")
@@ -111,7 +111,14 @@ if ozellik:
     import egit
     shutil.rmtree("kalibrasyon/zaman", ignore_errors=True)
     os.makedirs("kalibrasyon/zaman")
-    klipler = [k for k in egit.veri_yukle(ozellik) if k["bolum"] != "test"]   # kelimeler ve "işaret yok" klipleri
+    # el kırpma türü ve "el var" eşiği eğitilmiş modelin ayarından (zaman_modeli.pt): kalibrasyon kartın göreceği
+    # özelliklerle aynı olsun
+    import torch
+    ayar = torch.load("zaman_modeli.pt", weights_only=False)["ayar"] if os.path.exists("zaman_modeli.pt") else {}
+    el_turu = ayar.get("el") or "q90"
+    print(f"zaman örnekleri: el kırpması {el_turu}, el var eşiği {ayar.get('el_var_esik', ortak.EL_VAR_ESIK)}")
+    klipler = [k for k in egit.veri_yukle(ozellik, el_turu, 15, ayar.get("el_var_esik"))
+               if k["bolum"] != "test"]   # kelimeler ve "işaret yok" klipleri
     secim = [klipler[i] for i in np.random.default_rng(1).permutation(len(klipler))[:50]]   # poz/el'den bağımsız
     for i, k in enumerate(secim):
         b = ortak.orta_baslangic(len(k["iskelet"]))

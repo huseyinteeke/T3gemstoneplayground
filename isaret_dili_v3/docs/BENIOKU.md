@@ -1,6 +1,6 @@
 # İşaret tanıma v3: geliştirici kılavuzu
 
-Türk İşaret Dili, 20 kelime + "işaret yok" (AUTSL). Komutlar `isaret_dili_v3/` klasöründe, terminalde çalıştırılır.
+Türk İşaret Dili, 19 kelime + "işaret yok" (AUTSL; "hastane" çıkarıldı). Komutlar `isaret_dili_v3/` klasöründe, terminalde çalıştırılır.
 Windows'taki adımlar bir Python ortamında (venv), derleme ve kart taklidi WSL'deki Ubuntu'da yapılır.
 Modelin özeti ve bütün ölçümler (FINAL_MODEL.md, SONUCLAR.md) sonraki güncellemede; el kırpmasının
 modele alınması: [kirpma_deneyi.md](kirpma_deneyi.md).
@@ -10,7 +10,7 @@ modele alınması: [kirpma_deneyi.md](kirpma_deneyi.md).
 Eğitilmiş model (`zaman_modeli.pt`), ONNX dosyaları (`onnx/`) ve kart için derlenmiş modeller (`artifacts_16/`)
 bu klasörde hazır: eğitim ve derleme gerekmez, yalnız test videolarını koy.
 
-1. Videoları `benim_testlerim/<kelime>/` klasörlerine koy (20 kelime ve `isaret_yok`; .mp4, .mov, .avi, .mkv,
+1. Videoları `benim_testlerim/<kelime>/` klasörlerine koy (19 kelime ve `isaret_yok`; .mp4, .mov, .avi, .mkv,
    .webm, .m4v). Klasör adı videonun doğru cevabıdır.
 2. Windows'ta (eksikse `pip install av==13.1.0 onnxruntime numpy`):
    `python test_et.py benim_testlerim --onbellek float.pkl --json sonuc_float.json`
@@ -71,6 +71,14 @@ Kare t'nin iskeleti C7x_2'de hesaplanırken kare t−1'in elleri C7x_1'de işlen
 El modelini TFLite'tan ONNX'e çevirmek için bir kez (ayrı bir venv önerilir, TensorFlow büyük):
 `pip install tensorflow-cpu tf2onnx`
 
+## A2. Avuç bulucu (el kırpması; ayrıntı: [EL_BULUCU.md](EL_BULUCU.md))
+
+`python avuc_hazirla.py --indir`, `python -m tf2onnx.convert --tflite onnx/ti/palm_detection_full.tflite --output
+onnx/ti/palm_detection_full.onnx --opset 13`, `python avuc_hazirla.py` -> `onnx/avuc.onnx`. Kalibrasyon:
+`python kalibrasyon_hazirla.py autsl --avuc`; derleme: `python3 derle.py artifacts_16 8 avuc`.
+Şifresiz v2 verisiyle (AUTSL şifresi yoksa): `python v2_veri_bagla.py ../isaret_dili_v2 autsl` (autsl_indir.py yerine).
+Özellikler: `python ozellik_cikar.py autsl ozellik --turler q90,avuc,avuct [--gpu]`; son model `egit.py --deney S5`.
+
 ## B. Veri ve özellikler
 
 1. AUTSL'in şifrelerini ChaLearn sayfasından al (koşulları kabul ederek;
@@ -129,7 +137,8 @@ Merdiven 60 dönemle koşar. Son modelin dönem sayısıyla v2 hattı ve v3 kar�
 
 ## G. Kartta
 
-Karta kopyala: `kart_tani.py`, `ortak.py`, `tanima.py`, `onnx/` ve `artifacts_16/` (ya da bütün klasör).
+Karta kopyala: `kart_tani.py`, `ortak.py`, `tanima.py`, `el_bulucu.py`, `avuc_hazirla.py`, `onnx/` ve `artifacts_16/`
+(ya da bütün klasör).
 Yarışma klasörü için hepsini `paketle.py` kurar. Kartta bir kez: `sudo pip3 install av==13.1.0` (kod sudo ile çalışır)
 
 `sudo python3 kart_tani.py benim_testlerim --sonuc cikti/sonuc.json`

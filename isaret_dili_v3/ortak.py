@@ -545,6 +545,14 @@ def orta_baslangic(T, n=None):
 VIDEO_UZANTILARI = (".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v")
 
 
+def isaretci_adi(klip):
+    """Klip adından işaretçi: "signer12_sample5" ve v2'nin "train_signer12_sample5" adı -> "signer12".
+    (Eskiden ilk parça alınıyordu; v2 adlarında "train" çıkıyor, gruplu çapraz doğrulama bozuluyordu.)"""
+    import re
+    m = re.search(r"signer\d+", str(klip))
+    return m.group(0) if m else str(klip).split("_")[0]
+
+
 def videolari_listele(kok):
     """Test klasöründeki videolar: [(kelime, yol), ...]. Düzen: <kök>/<kelime>/<video> ya da yarışmanın
     sınıflandırma biçimi <kök>/goruntuler/<kelime>/<video>. Adı KELIMELER'de olmayan klasör atlanır."""

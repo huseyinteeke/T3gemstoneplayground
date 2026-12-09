@@ -12,7 +12,6 @@ arkadas
 ev
 okul
 doktor
-hastane
 telefon
 icmek
 yemek

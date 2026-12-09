@@ -144,7 +144,7 @@ def main():
         gh, gw = kareler[0][0].shape
         etiket = dict(fps=fps, boyut=np.array([gw, gh]), bolum=s["bolum"], klip=s["klip"], etiket=s["etiket"],
                       autsl_sinif=int(s["autsl_sinif"]), autsl_ad=s["autsl_ad"], olumsuz_grup=s["olumsuz_grup"],
-                      isaretci=s["klip"].split("_")[0])
+                      isaretci=ortak.isaretci_adi(s["klip"]))
         turler = secilen if s["etiket"] != ortak.ISARET_YOK else \
             tuple(t for t in secilen if t not in ("a53", "yok"))        # karşılaştırmalar yalnız 20 kelimede
         np.savez_compressed(hedef + ".part.npz", **iskelet_ve_el(kareler, poz, el, turler, avuc), **etiket)

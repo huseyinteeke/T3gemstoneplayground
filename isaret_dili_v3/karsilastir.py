@@ -24,6 +24,8 @@ import pickle
 
 import numpy as np
 
+import ortak
+
 AD = {"S0": "yalnız iskelet (v2 ayarı: 7,5 FPS, 16 kare)",
       "S1": "v2 hattı: iskelet + el, 7,5 FPS, el kırpması A53'te",
       "S2": "S1 + 15 FPS (32 kare)",
@@ -157,7 +159,7 @@ def etiketler(klasor_oz, dosyalar):
     eksik = [f for f in dosyalar if f not in tablo]
     for f in eksik:
         d = np.load(os.path.join(klasor_oz, f))
-        tablo[f] = [str(d["etiket"]), str(d["olumsuz_grup"]), str(d["isaretci"])]
+        tablo[f] = [str(d["etiket"]), str(d["olumsuz_grup"]), ortak.isaretci_adi(str(d["klip"]))]
     if eksik:
         json.dump(tablo, open(yol, "w"))
     return [tablo[f] for f in dosyalar]
