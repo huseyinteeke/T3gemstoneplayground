@@ -1,0 +1,7 @@
+numGraphNodes=99
+0:subGraphName=subgraph_0
+0:numInputs=1
+0:numOutputs=4
+0:inputIdx=0
+0:inDataNames=girdi
+0:outDataNames=Identity_3,Identity,Identity_1,Identity_2

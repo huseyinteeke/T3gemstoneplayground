@@ -1,0 +1,9 @@
+# Program çıktısı ve Python önbelleği
+sonuc_kart.txt
+__pycache__/
+# Video/görüntü ASLA eklenmez (yüz içerir)
+*.mp4
+*.avi
+*.jpg
+*.png
+ornek_videolar/
