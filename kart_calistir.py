@@ -121,7 +121,41 @@ def videolar(klasor, kelimeler, model, zincir, sinir):
     hiz_raporu(kare_say, zincir_ms)
 
 
-def kamera(kaynak, kelimeler, model, zincir, pencere):
+class Tani:
+    """--tani: her saniye kameranın, kişinin ve ellerin durumunu yazar ("hep işaret yok" sorununu bulmak için)."""
+
+    def __init__(self):
+        self.sifirla(0.0)
+
+    def sifirla(self, t):
+        self.bas, self.kare, self.kisi, self.parlak = t, 0, [], []
+        self.bilek = {"sol": [], "sag": []}
+        self.el = {"sol": [], "sag": []}
+
+    def ekle(self, rgb, zincir):
+        self.kare += 1
+        self.parlak.append(rgb.reshape(-1, 3).mean(0))
+        self.kisi.append(getattr(zincir, "son_kisi", 0.0))
+        for t in ("sol", "sag"):
+            b, e, _ = zincir.son_el.get(t, (0.0, 0.0, None))
+            self.bilek[t].append(b)
+            self.el[t].append(e)
+
+    def yaz(self, t, bgr, p, kelimeler):
+        if t - self.bas < 1.0 or not self.kare:
+            return
+        rgb = np.mean(self.parlak, 0)
+        kisi = np.array(self.kisi)
+        ust = np.argsort(p)[::-1][:3] if p is not None else []
+        yaz(f"[tanı {t:5.1f} s] görüntü {bgr.shape} {bgr.dtype} ort. R/G/B {rgb[0]:.0f}/{rgb[1]:.0f}/{rgb[2]:.0f} | "
+            f"kişi bulunan kare %{100 * (kisi >= 0.5).mean():.0f} (puan {kisi.mean():.2f}) | "
+            + " ".join(f"{t_}: bilek {np.mean(self.bilek[t_]):.2f} el bulunan %{100 * (np.array(self.el[t_]) >= 0.1).mean():.0f}"
+                       for t_ in ("sol", "sag"))
+            + " | ilk 3: " + ", ".join(f"{kelimeler[i]} {p[i]:.2f}" for i in ust))
+        self.sifirla(t)
+
+
+def kamera(kaynak, kelimeler, model, zincir, pencere, tani=False, kare_kaydet=False):
     cap = cv2.VideoCapture(int(kaynak) if kaynak.isdigit() else kaynak)
     if not cap.isOpened():
         raise SystemExit(f"kamera açılamadı: {kaynak}")
@@ -131,6 +165,9 @@ def kamera(kaynak, kelimeler, model, zincir, pencere):
     kare_say = 0
     zincir_ms = 0.0
     yaz("Kamera açık. Durdurmak için Ctrl+C")
+    tn = Tani() if tani else None
+    p = None
+    kaydedildi = False
     try:
         while True:
             ok, bgr = cap.read()
@@ -138,7 +175,13 @@ def kamera(kaynak, kelimeler, model, zincir, pencere):
                 break
             simdi = time.perf_counter() - t0
             t = time.perf_counter()
-            n = zincir(cv2.cvtColor(kareye_kirp(bgr), cv2.COLOR_BGR2RGB), simdi)
+            rgb = cv2.cvtColor(kareye_kirp(bgr), cv2.COLOR_BGR2RGB)
+            n = zincir(rgb, simdi)
+            if kare_kaydet and not kaydedildi and simdi > 3:
+                # Kameranın gördüğünü kontrol etmek için TEK kare (yüz içerir: sadece kartta kalsın, repoya koyma)
+                cv2.imwrite(str(KOK / "kamera_ornek.jpg"), kareye_kirp(bgr))
+                kaydedildi = True
+                yaz("kamera_ornek.jpg kaydedildi (yüz içerir, repoya koyma)")
             zincir_ms += (time.perf_counter() - t) * 1000
             kare_say += 1
             tampon.append((simdi, n))
@@ -148,10 +191,15 @@ def kamera(kaynak, kelimeler, model, zincir, pencere):
                 son = simdi
                 p = model([k for _, k in tampon])
                 i = int(p.argmax())
+                if tn:
+                    print()
                 k = kelimeler[i]
                 goster = "-" if k == YOK or p[i] < ESIK else k.upper()
                 print(f"\r{simdi:6.1f} s  {goster:14s} ({k} %{100 * p[i]:3.0f})   "
                       f"{kare_say / simdi:4.1f} FPS   ", end="", flush=True)
+            if tn:
+                tn.ekle(rgb, zincir)
+                tn.yaz(simdi, bgr, p, kelimeler)
     except KeyboardInterrupt:
         pass
     cap.release()
@@ -165,6 +213,8 @@ def main():
     ap.add_argument("--kelimeler", default=None, help="varsayılan: kelimeler_<model>.txt ya da kelimeler.txt")
     ap.add_argument("--sinir", type=int, default=0, help="en fazla bu kadar video")
     ap.add_argument("--pencere", type=float, default=3.0)
+    ap.add_argument("--tani", action="store_true", help="her saniye kamera/kişi/el durumunu yaz")
+    ap.add_argument("--kare-kaydet", action="store_true", help="3. saniyede kamera_ornek.jpg kaydet (yüz içerir)")
     arg = ap.parse_args()
 
     kf = Path(arg.kelimeler) if arg.kelimeler else KOK / f"kelimeler_{arg.model}.txt"
@@ -172,7 +222,17 @@ def main():
         kf = KOK / "kelimeler.txt"
     kelimeler = kf.read_text(encoding="utf-8").split()
 
+    yaz(f"ONNX Runtime {ort.__version__} ({ort.__file__})")
     yaz(f"ONNX Runtime sağlayıcıları: {ort.get_available_providers()}")
+    yaz(f"Python: {sys.executable}")
+    if not TIDL_VAR:
+        yaz("!!! UYARI: TIDLExecutionProvider YOK -> modeller C7x'te DEĞİL, A53'te (CPU) çalışacak.")
+        yaz("!!! Olası sebep: pip ile kurulmuş normal onnxruntime TI'ınkinin önüne geçmiş ya da sudo başka Python kullanıyor.")
+        yaz("!!! Kontrol: pip3 list 2>/dev/null | grep -i onnx   (pip'ten gelen onnxruntime varsa: pip3 uninstall onnxruntime)")
+    for ad in ("pose_detector", "pose_landmarks_detector", "hand_roi_refinement", "hand_landmarks_detector", arg.model):
+        k = Path(os.environ["KART_TIDL_DIR"]) / ad
+        if not (k / "subgraph_0_tidl_net.bin").exists():
+            yaz(f"!!! UYARI: {k} içinde derleme dosyası yok -> {ad} CPU'da çalışacak")
     zincir = KartZinciri()
     model = IsaretModeli(arg.model)
     for ad, m in (("pose_detector", zincir.bulucu.o), ("pose_landmarks_detector", zincir.vucut.o),
@@ -185,7 +245,7 @@ def main():
         if Path(arg.kaynak).is_dir():
             videolar(arg.kaynak, kelimeler, model, zincir, arg.sinir)
         else:
-            kamera(arg.kaynak, kelimeler, model, zincir, arg.pencere)
+            kamera(arg.kaynak, kelimeler, model, zincir, arg.pencere, arg.tani, arg.kare_kaydet)
     finally:
         (KOK / "sonuc_kart.txt").write_text("\n".join(cikti_satirlari), encoding="utf-8")
         print(f"\nSonuç yazıldı: {KOK / 'sonuc_kart.txt'}")

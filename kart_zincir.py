@@ -37,8 +37,6 @@ ACI_ADIMI = float(os.environ.get("KART_ACI_ADIMI", "0"))
 MODEL_DIR = Path(os.environ.get("KART_MODEL_DIR", str(KART)))
 SAGLAYICI = os.environ.get("KART_SAGLAYICI", "otomatik")
 TIDL_DIR = Path(os.environ.get("KART_TIDL_DIR", "tidl_kart"))
-# Kartta 2 C7x var. 2 verilirse sağ el modeli 2. C7x'te, sol el 1.'de AYNI ANDA çalışır (iki iş parçacığı).
-CEKIRDEK = int(os.environ.get("KART_CEKIRDEK", "1"))
 SURELER = {}             # model adı -> [toplam ms, çağrı sayısı]  (kartta hız ölçümü için)
 
 
@@ -54,14 +52,12 @@ def _saglayicilar():
     return ["CPUExecutionProvider"]
 
 
-def _tidl_ayar(art, cekirdek=None):
+def _tidl_ayar(art):
     """TIDL ayarı. Kartta sadece derleme klasörü yeter; PC'de (emülasyon, WSL) TIDL araçlarının
     yeri de gerekir: TIDL_TOOLS_PATH ortam değişkeni (TI'ın setup_env.sh'ı ayarlar)."""
     ayar = {"artifacts_folder": str(art), "debug_level": 0}
     if os.environ.get("TIDL_TOOLS_PATH"):
         ayar["tidl_tools_path"] = os.environ["TIDL_TOOLS_PATH"]
-    if cekirdek:
-        ayar["core_number"] = cekirdek          # hangi C7x (1 ya da 2)
     return ayar
 
 
@@ -70,20 +66,27 @@ class _Model:
     uint8 giriş (kart_u8): kırpılmış resim hiç dokunulmadan (1,H,W,3) verilir, normalizasyon modelde;
     float giriş (kart):    A53'te normalize edilir (x * olcek + kayma) ve NCHW'ye çevrilir."""
 
-    def __init__(self, ad, cekirdek=None):
+    def __init__(self, ad):
         self.ad = ad
+        self.sayac_ad = ad
         yol = str(MODEL_DIR / f"{ad}.onnx")
         art = TIDL_DIR / ad
         if SAGLAYICI == "tidl" and art.is_dir():
+            # Derlemedeki gibi graf iyileştirmesi KAPALI (tidl_derle.py ile aynı; Hüseyin kartta da böyle çalıştırıyor)
+            so = ort.SessionOptions()
+            so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
             self.o = ort.InferenceSession(
-                yol, providers=["TIDLExecutionProvider", "CPUExecutionProvider"],
-                provider_options=[_tidl_ayar(art, cekirdek), {}])
+                yol, sess_options=so, providers=["TIDLExecutionProvider", "CPUExecutionProvider"],
+                provider_options=[_tidl_ayar(art), {}])
         else:
             self.o = ort.InferenceSession(yol, providers=_saglayicilar())
         g = self.o.get_inputs()[0]
         self.giris, self.uint8 = g.name, g.type == "tensor(uint8)"
         self.cikislar = [c.name for c in self.o.get_outputs()]
-        SURELER.setdefault(ad, [0.0, 0])
+        # Kartta TIDL çıkışların SIRASINI değiştirebiliyor: çıkışlar boyutlarına göre eşlenir (boyutlar farklı olmalı)
+        self.boyut = {int(np.prod(c.shape)): c.name for c in self.o.get_outputs()}
+        assert len(self.boyut) == len(self.cikislar), f"{ad}: aynı boyutta iki çıkış var, boyuta göre eşlenemez"
+        SURELER.setdefault(self.sayac_ad, [0.0, 0])
 
     def get_providers(self):
         return self.o.get_providers()
@@ -96,14 +99,16 @@ class _Model:
             x = (resim.astype(np.float32) * olcek + kayma).transpose(2, 0, 1)[None]
         t = time.perf_counter()
         c = self.o.run(None, {self.giris: x})
-        s = SURELER[self.ad]
+        s = SURELER[self.sayac_ad]
         s[0] += (time.perf_counter() - t) * 1000
         s[1] += 1
-        return dict(zip(self.cikislar, c))
+        if len(c) > 1:
+            return {self.boyut[x.size]: x for x in c}
+        return {self.cikislar[0]: c[0]}
 
 
-def _oturum(ad, cekirdek=None):
-    return _Model(ad, cekirdek)
+def _oturum(ad):
+    return _Model(ad)
 
 
 def sigmoid(x):
@@ -251,9 +256,9 @@ def kaba_el_kutusu(vucut_xy, taraf, olcek=2.7, kayma=-0.1):
 
 
 class ElZinciri:
-    def __init__(self, cekirdek=None):
-        self.duzeltici = _oturum("hand_roi_refinement", cekirdek)
-        self.el = _oturum("hand_landmarks_detector", cekirdek)
+    def __init__(self):
+        self.duzeltici = _oturum("hand_roi_refinement")
+        self.el = _oturum("hand_landmarks_detector")
 
     def duzelt(self, rgb, kutu):
         """Kaba kutuyu düzeltici modelle iyileştirir."""
@@ -334,11 +339,6 @@ class KartZinciri:
 
     def __init__(self, el_esigi=0.1, takip=True, yumusat=False, bilek_esigi=0.0):
         self.bulucu, self.vucut, self.el = VucutBulucu(), VucutNoktalari(), ElZinciri()
-        # İki çekirdek: sağ el için ayrı bir el zinciri 2. C7x'te; iki el aynı anda (iş parçacığı)
-        self.el2, self.havuz = None, None
-        if CEKIRDEK >= 2 and SAGLAYICI == "tidl":
-            from concurrent.futures import ThreadPoolExecutor
-            self.el2, self.havuz = ElZinciri(cekirdek=2), ThreadPoolExecutor(2)
         self.el_esigi, self.takip, self.yumusat = el_esigi, takip, yumusat
         # Bileğin görünürlüğü bunun altındaysa (el kadraj dışı, vücut modeli tahmin ediyor)
         # el modeli hiç çalışmaz: yüzü el sanmayı önler, kartta zaman kazandırır.
@@ -374,6 +374,7 @@ class KartZinciri:
         self.sayac["kare"] += 1
         self.son_el = {}
         self.son_kutu = {}        # inceleme için: el kırpma kutularının köşeleri (piksel) ve vücut kutusu
+        self.son_kisi = 0.0       # tanı için: vücut modelinin "kişi var" puanı (0: kimse bulunamadı)
         bos = (np.full((33, 4), np.nan, np.float32),
                np.full((21, 3), np.nan, np.float32), np.full((21, 3), np.nan, np.float32))
 
@@ -387,6 +388,7 @@ class KartZinciri:
             self.kutu = noktalardan_kutu(b[0][0], b[0][1])
 
         xy, gorunur, kisi = self.vucut(rgb, self.kutu)
+        self.son_kisi = kisi
         if kisi < 0.5:                       # kişi kayboldu: sonraki karede bulucu çalışsın
             self.kutu = None
             self._filtreleri_sifirla()
@@ -404,14 +406,8 @@ class KartZinciri:
         eller = []
         self.son_el = {}
 
-        def el_calistir(taraf):
-            zincir = self.el2 if (taraf == "sag" and self.el2 is not None) else self.el
-            return zincir(rgb, xy, taraf)
         calisacak = [t for t in ("sol", "sag") if gorunur[EL_TARAF[t][0]] >= self.bilek_esigi]
-        if self.havuz is not None and len(calisacak) == 2:
-            sonuc = dict(zip(calisacak, self.havuz.map(el_calistir, calisacak)))
-        else:
-            sonuc = {t: el_calistir(t) for t in calisacak}
+        sonuc = {t: self.el(rgb, xy, t) for t in calisacak}
         for taraf in ("sol", "sag"):
             b = EL_TARAF[taraf][0]
             if gorunur[b] < self.bilek_esigi:

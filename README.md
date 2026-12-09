@@ -33,7 +33,7 @@ kartın **C7x/MMA hızlandırıcısında (TIDL, 8 bit)** çalışır.
 | `modeller/isaret_v2.onnx`, `kelimeler_isaret_v2.txt` | İşaret modeli ve sınıfları |
 | `tidl_kart/<model>/` | TIDL 11.00 derleme dosyaları (C7x için, AM67A) |
 
-Ortam değişkenleri: `KART_SAGLAYICI=cpu` (hızlandırıcısız karşılaştırma), `KART_CEKIRDEK=2` (iki C7x).
+Ortam değişkeni: `KART_SAGLAYICI=cpu` (hızlandırıcısız karşılaştırma). Tanı: `--tani`.
 
 ## Doğruluk (doğrulama kümesi, eğitimde görülmeyen kişiler)
 
