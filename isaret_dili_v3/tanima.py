@@ -234,6 +234,28 @@ class Tanici:
         return self.olasiliklar(son=True)
 
 
+def cizim_verisi(iskelet, eller):
+    """Görselleştirme: bir karenin iskeleti ve elleri orijinal görüntünün pikselinde. iskelet: Tanici.son_iskelet
+    (o karenin), eller: aynı karenin Tanici.son_eller'i (eller ardışık düzende bir kare geriden biter).
+    Dönüş: (iskelet [[x, y, güven] * 11] | None, [el | None, el | None]); el: {"k": [cx, cy, kenar], "var", "n"}."""
+    if iskelet is None:
+        return None, [None, None]
+    nk, olcek = iskelet
+    cikti = [[round(float(x) / olcek, 1), round(float(y) / olcek, 1), round(float(g), 2)] for x, y, g in nk]
+    el_cikti = [None, None]
+    for i, el in enumerate((eller or [])[:2]):
+        if el is None:
+            continue
+        kutu, n, var = el
+        e = {"k": [round(kutu[0] / olcek, 1), round(kutu[1] / olcek, 1), round(kutu[2] / olcek, 1)],
+             "var": round(var, 2), "n": None}
+        if var >= ortak.EL_VAR_ESIK:
+            e["n"] = [[round(float(x) / olcek, 1), round(float(y) / olcek, 1)]
+                      for x, y in ortak.el_noktalari_giriste(kutu, n)]
+        el_cikti[i] = e
+    return cikti, el_cikti
+
+
 def kartin_girdileri(yuv):
     """PC'de kartın girdisinin taklidi (ortak.py'deki MSC taklidi): (Y [640,640], UV [320,320,2], ölçek)."""
     Y, UV, olcek = ortak.poz_girisi(yuv)

@@ -222,21 +222,8 @@ def kare_sonucu(tanici, no, boyut, olasilik, kelime):
     """Bir önceki işlenen karenin (eller ardışık düzende bir kare geriden gelir) iskeleti ve elleri, orijinal
     görüntünün pikselinde."""
     no, t_akis = no             # t: akıştaki zaman damgası (ilk kareye göre, s); izle.py kareyi bununla bulur
-    ileti = {"i": no, "t": t_akis, "w": boyut[0], "h": boyut[1], "iskelet": None, "eller": [None, None]}
-    if tanici.onceki_iskelet is not None:
-        nk, olcek = tanici.onceki_iskelet
-        ileti["iskelet"] = [[round(float(x) / olcek, 1), round(float(y) / olcek, 1), round(float(g), 2)]
-                            for x, y, g in nk]
-        for i, el in enumerate(tanici.son_eller[:2]):
-            if el is None:
-                continue
-            kutu, n, var = el
-            e = {"k": [round(kutu[0] / olcek, 1), round(kutu[1] / olcek, 1), round(kutu[2] / olcek, 1)],
-                 "var": round(var, 2), "n": None}
-            if var >= ortak.EL_VAR_ESIK:
-                e["n"] = [[round(float(x) / olcek, 1), round(float(y) / olcek, 1)]
-                          for x, y in ortak.el_noktalari_giriste(kutu, n)]
-            ileti["eller"][i] = e
+    iskelet, eller = tanima.cizim_verisi(tanici.onceki_iskelet, tanici.son_eller)
+    ileti = {"i": no, "t": t_akis, "w": boyut[0], "h": boyut[1], "iskelet": iskelet, "eller": eller}
     if olasilik is not None:
         ilk = np.argsort(-olasilik)[:3]
         ileti["p"] = [[KELIMELER[int(k)], round(float(olasilik[k]), 3)] for k in ilk]

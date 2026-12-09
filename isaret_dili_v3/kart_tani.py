@@ -231,12 +231,25 @@ def main():
     ap.add_argument("--a53-kirpma", action="store_true", help="el kırpması A53'te (v2), hız karşılaştırması için")
     ap.add_argument("--yok-kayma", type=float, default=0.0,
                     help="'işaret yok' logit'inden çıkarılır; ör. 1: kelimeler daha az kaçırılır, yanlış alarm artar")
+    ap.add_argument("--orneklem", type=int, default=0,
+                    help="her kelime klasöründen yalnız ilk K video (hızlı deneme; 0: hepsi)")
+    ap.add_argument("--kareler", default=None,
+                    help="her karenin iskeleti, el kutuları ve noktaları, kare süresi ve anlık olasılıkları bu JSON "
+                         "dosyasına yazılır (ciz_video.py bununla videoların üstüne çizer)")
     a = ap.parse_args()
 
     girdi = Path(a.girdi)
     if not girdi.exists():
         raise SystemExit(f"{girdi} bulunamadı (klasör ya da video yolu doğru mu? ls ile bakın)")
     videolar = ortak.videolari_listele(girdi) if girdi.is_dir() else [(None, girdi)]
+    if a.orneklem > 0:
+        sayac = {}
+        secilen = []
+        for k, y in videolar:
+            sayac[k] = sayac.get(k, 0) + 1
+            if k is None or sayac[k] <= a.orneklem:
+                secilen.append((k, y))
+        videolar = secilen
     if not videolar:
         raise SystemExit(f"{girdi}: video bulunamadı")
     if ortak.av is None:
@@ -268,10 +281,13 @@ def main():
     kayit, olcek_ms, zaman_ms, kare_ms = [], [], [], []
     islenen, t_basla = 0, time.perf_counter()
     cozucu = Cozucu(videolar)
+    kare_kaydi, ek_s = [], 0.0                      # --kareler; ek_s: anlık olasılıkların süresi (FPS'e katılmaz)
     for kelime, yol in videolar:
         tanici.sifirla()
         n_kare = 0
+        ciz_v, ms_v, p_v, boyut = [], [], {}, None
         for yuv in cozucu.kareler():
+            onceki = tanici.son_iskelet
             t1 = time.perf_counter()
             try:
                 g = olcekleyici(yuv)
@@ -287,6 +303,15 @@ def main():
             olcek_ms.append((t2 - t1) * 1000)
             kare_ms.append((t3 - t1) * 1000)
             n_kare += 1
+            if a.kareler:
+                boyut = (int(yuv[0].shape[1]), int(yuv[0].shape[0]))
+                ms_v.append(round((t3 - t1) * 1000, 1))
+                if n_kare > 1:                      # önceki karenin elleri şimdi bitti
+                    ciz_v.append(tanima.cizim_verisi(onceki, tanici.son_eller))
+                if n_kare % 3 == 0 and len(tanici.el_ozellikleri if tanici.eller else tanici.iskeletler):
+                    pp = tanici.son_pencere()
+                    p_v[len(ciz_v) - 1] = [[KELIMELER[int(i)], round(float(pp[i]), 3)] for i in np.argsort(-pp)[:3]]
+                ek_s += time.perf_counter() - t3
             if kontrol_kalan > 0 and olcek_gerekli(yuv) and getattr(olcekleyici, "vpac_kare", 0):
                 kontrol_kalan -= 1
                 e = tanima.kartin_girdileri(yuv)
@@ -304,11 +329,24 @@ def main():
         satir = {"video": f"{kelime}/{yol.name}" if kelime else yol.name, "gercek": kelime or "",
                  "tahmin": KELIMELER[tahmin], "olasilik": round(float(p.max()), 4), "kare": n_kare}
         kayit.append(satir)
+        if a.kareler:
+            ciz_v.append(tanima.cizim_verisi(tanici.son_iskelet, tanici.son_eller))
+            kare_kaydi.append(dict(satir, w=boyut[0], h=boyut[1], ilk3=[[KELIMELER[int(i)], round(float(p[i]), 3)]
+                                                                        for i in np.argsort(-p)[:3]],
+                                   kareler=[{"iskelet": isk, "eller": el, "ms": ms, "p": p_v.get(j)}
+                                            for j, ((isk, el), ms) in enumerate(zip(ciz_v, ms_v))]))
         isaret = "" if kelime is None else ("✓ " if KELIMELER[tahmin] == kelime else "✗ ")
         ilk3 = np.argsort(-p)[:3]
         print(f"{isaret}{satir['video']}: {KELIMELER[tahmin]} ({p.max():.2f})   "
               + "  ".join(f"{KELIMELER[i]} {p[i]:.2f}" for i in ilk3), flush=True)
-    toplam_s = time.perf_counter() - t_basla
+    toplam_s = time.perf_counter() - t_basla - ek_s
+    if a.kareler:
+        os.makedirs(os.path.dirname(os.path.abspath(a.kareler)), exist_ok=True)
+        with open(a.kareler, "w") as f:
+            json.dump({"islenen_fps": ortak.HEDEF_FPS, "c7x": not a.cpu, "videolar": kare_kaydi}, f,
+                      ensure_ascii=False, separators=(",", ":"))
+        print(f"Kare kaydı: {a.kareler} ({len(kare_kaydi)} video; anlık olasılıklar 3 karede bir, süresi FPS'e "
+              "katılmadı)", flush=True)
     olcekleyici.kapat()
 
     if not kare_ms:

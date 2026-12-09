@@ -91,6 +91,30 @@ Ayarlar: kelimeler sık kaçırılıyorsa kartta `--yok-kayma 1`; yanlış kelim
 için `izle.py ... --kaydet izleme.mp4`. Karta takılı
 USB kamerayla (çizim olmadan): `sudo python3 canli.py /dev/video0`.
 
+## Test videolarının üzerine çizim (kart sonuçları)
+
+`kart_tani.py --kareler` her işlenen karenin iskeletini, el kutularını ve noktalarını, kartın o karedeki işleme
+süresini ve zaman modelinin o anki ilk 3 tahminini (son 2,1 sn'lik pencere, 3 karede bir) bir JSON'a yazar.
+`ciz_video.py` bunları bilgisayarda videoların üzerine çizer: kartta OpenCV gerekmez ve çizim FPS ölçümüne karışmaz.
+Her videonun sonunda kartın kararı (DOGRU / YANLIS) 1,5 sn ekranda kalır.
+
+1. Kartta, her kelimeden 1 video (21 video, yarım dakika kadar):
+
+   ```bash
+   sudo python3 kart_tani.py ~/kart_testi/etiketli --orneklem 1 --kareler cikti/kareler.json
+   ```
+
+2. MacBook'ta (`izle.py` ile aynı klasöre indir; ortamı `izle.py`'ninki):
+
+   ```bash
+   cd ~ && curl -O https://raw.githubusercontent.com/huseyinteeke/t3gemstoneplayground/isaret-dili-final-model/isaret_dili_v3/ciz_video.py
+   scp gemstone@192.168.1.245:~/t3gemstoneplayground/isaret_dili_v3/cikti/kareler.json ~/
+   ~/izle_env/bin/python ciz_video.py ~/kareler.json ~/Downloads/kart_testi/etiketli ~/kart_videolari
+   ```
+
+   İkinci yol, kartta kullanılan test klasörünün bilgisayardaki kopyası. Çıktı: her video için bir mp4 ve hepsi
+   arka arkaya `hepsi.mp4` (15 FPS, gerçek hızında). Kendi videoların için de aynısı: `benim_testlerim`.
+
 ## Şimdiki sonuçlar (AUTSL test: eğitimde olmayan 6 işaretçi)
 
 Son model: 3 modelin topluluğu, 200 dönem (dönem sayısı AUTSL val'de seçildi).
@@ -133,6 +157,7 @@ Kartın nicemlenmiş modelleriyle tahmin (Ubuntu/WSL, TI ortamı): [docs/BENIOKU
 |---|---|
 | `kart_tani.py`, `canli.py`, `ortak.py`, `tanima.py` | Kartta çalışan kod (`canli.py`: kameradan canlı tanıma) |
 | `izle.py` | MacBook'ta: kamerayı karta gönderir, kartın sonuçlarını görüntünün üzerine çizer |
+| `ciz_video.py` | Bilgisayarda: `kart_tani.py --kareler` sonuçlarını test videolarının üzerine çizer (mp4) |
 | `hiz_olc.py` | Kartta modellerin süresini parça parça ölçer (kopyalama, C7x hesabı, A53 payı); video gerekmez |
 | `onnx/` | zaman, el ve iskelet modeli (ONNX; girişler NV12). `el_kirpik.onnx`: yalnız `--a53-kirpma` için |
 | `artifacts_16/` | Kart için derlenmiş modeller (TIDL; zaman 16 bit, iskelet 8 bit, el karışık: kırpma ve çıkış katmanları 16 bit, gövde 8 bit). Zaman modelinin son katmanı A53'te çalışır |
