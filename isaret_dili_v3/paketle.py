@@ -2,7 +2,7 @@
 # Kullanım:  python paketle.py <hedef: takimlar/<takim-adi>> --sablon <referans repo>/sablon
 #                              [--artifacts artifacts_16] [--test benim_testim]
 # Hedef:
-#   src/        kartta çalışan kod: kart_tani.py, ortak.py, tanima.py
+#   src/        kartta çalışan kod: kart_tani.py, ortak.py, tanima.py, el_bulucu.py, avuc_hazirla.py
 #   model/      onnx/ ve artifacts/ (derlenmiş; tempDir hariç): zaman modelinin okuduğu modeller, siniflar.txt
 #   training/   eğitim, derleme ve test betikleri (bu klasördekiler)
 #   test-seti/  siniflar.txt ve goruntuler/<kelime>/<video> (--test klasöründen; adlar kurala uydurulur)
@@ -16,10 +16,11 @@ import ortak
 from ortak import KELIMELER
 
 KAYNAK = Path(__file__).resolve().parent
-SRC = ["kart_tani.py", "ortak.py", "tanima.py"]
+SRC = ["kart_tani.py", "ortak.py", "tanima.py", "el_bulucu.py", "avuc_hazirla.py"]
 TRAINING = ["ortak.py", "tanima.py", "autsl_indir.py", "poz_hazirla.py", "el_hazirla.py", "ozellik_cikar.py",
             "karsilastir.py", "egit.py", "disari_aktar.py", "test_et.py", "kalibrasyon_hazirla.py", "ti_kurulum.sh",
-            "derle.py", "emule_et.py", "onbellek_doldur.py", "paketle.py", "takim_README.md"]
+            "derle.py", "emule_et.py", "onbellek_doldur.py", "paketle.py", "takim_README.md",
+            "el_bulucu.py", "avuc_hazirla.py", "el_bulucu_olc.py", "v2_veri_bagla.py"]
 BELGELER = ["docs/BENIOKU.md", "docs/SONUCLAR.md", "docs/kirpma_deneyi.md", "FINAL_MODEL.md", "UCUNCU_TARAF.md"]
 
 DEGERLENDIR = """#!/usr/bin/env bash
@@ -66,7 +67,8 @@ def gerekli_modeller():
     import onnxruntime as ort
     s = ort.InferenceSession(str(KAYNAK / "onnx" / "zaman.onnx"), providers=["CPUExecutionProvider"])
     girisler = {g.name for g in s.get_inputs()}
-    return ["zaman"] + (["poz"] if "iskelet" in girisler else []) + (["el"] if "el" in girisler else [])
+    # el okuyan model: avuç bulucu (el kırpmaları) iskeletle aynı çekirdekte çalışır
+    return ["zaman"] + (["poz"] if "iskelet" in girisler else []) + (["el", "avuc"] if "el" in girisler else [])
 
 
 def kopyala_artifacts(kaynak, hedef, modeller):

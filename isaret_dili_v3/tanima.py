@@ -4,6 +4,9 @@
 # 512, sol üste yaslı, kalan yer gri) ve ölçek. El kırpması el modelinin içindedir (C7x_1): A53 yalnızca her el
 # için kırpmanın ağırlık matrislerini kurar (ortak.ElKirpmaGirdileri, PC'de ~0,2 ms).
 # Kartta iskelet modeli C7x_2'de, el ve zaman modelleri C7x_1'de; ikisi aynı anda (ardışık düzen) çalışır.
+# El kırpmaları (el_bulucu="avuc", varsayılan): avuç bulucu (onnx/avuc.onnx) iskeletle aynı girişte, iskeletten
+# sonra aynı çekirdekte (C7x_2) çalışır; çözme, sol/sağ ve takip A53'te (el_bulucu.py). "iskelet": eski yol
+# (ortak.el_kutulari: dirsek -> bilek yönünden kutu).
 
 import hashlib
 import os
@@ -16,8 +19,12 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import onnxruntime as ort
 
+import el_bulucu as eb
 import ortak
+from avuc_hazirla import avuc_ham
 from ortak import KELIMELER, N, P
+
+AVUC_BOYUT = {1152: 0, 20736: 1, 864: 2, 15552: 3}   # avuç modelinin çıkışları boyuta göre: skor8, kutu8, skor16, kutu16
 
 KARTTA = platform.machine() == "aarch64"
 
@@ -69,11 +76,18 @@ class Tanici:
     kirpma: "model" (v3: kırpma el modelinin içinde, C7x_1) ya da "a53" (v2'nin kırpması: tam açıyla döndürme
     A53'te numpy, el modeli onnx/el_kirpik.onnx; yalnızca kartta iki yolun hızını karşılaştırmak için).
     yok_kayma: "işaret yok" logit'inden çıkarılır. 0: çapraz doğrulamada dengeli nokta (kaçırma ile yanlış alarm);
-    büyüdükçe kelimeler daha az kaçırılır, başka hareketler daha sık kelime sanılır (docs/SONUCLAR.md'de tablo)."""
+    büyüdükçe kelimeler daha az kaçırılır, başka hareketler daha sık kelime sanılır (docs/SONUCLAR.md'de tablo).
+    el_bulucu: "avuc" (iskeletten bağımsız avuç bulucu + takip; zaman modeli bununla eğitildi) ya da "iskelet"
+    (eski yol; yalnız bununla eğitilmiş bir zaman modeliyle anlamlı). takip=True (ozellik_cikar.py'deki "avuct"):
+    önce önceki karenin el noktalarından kırpma, el kaybolunca avuç bulucu, o da yoksa ve dirsek görünüyorsa iskelet
+    kutusu. takip=False: yalnız avuç bulucu ("avuc")."""
 
     def __init__(self, onnx_klasoru="onnx", artifacts=None, onbellek=None, poz_float=False, kirpma="model",
-                 zaman=True, yok_kayma=0.0, el_artifacts=None):
+                 zaman=True, yok_kayma=0.0, el_artifacts=None, el_bulucu="avuc", takip=True):
         self.yok_kayma = float(yok_kayma)
+        if el_bulucu not in ("avuc", "iskelet"):
+            raise ValueError(f"el_bulucu: avuc ya da iskelet olmalı, {el_bulucu!r} verildi")
+        self.el_bulucu, self.takip = el_bulucu, takip
         art = (lambda ad: None) if artifacts is None else (lambda ad: os.path.join(artifacts, ad))
         if artifacts is not None and el_artifacts:      # el modelinin başka bir derlemesi (ör. 8 bit denemesi)
             _art = art
@@ -87,8 +101,8 @@ class Tanici:
             raise ValueError(f"kirpma: model ya da a53 olmalı, {kirpma!r} verildi")
         self.kirpma_turu = kirpma
         el_ad = "el" if kirpma == "model" else "el_kirpik"
-        self.tur = {"poz": "float", "el": f"float-{kirpma}"}
-        for ad, klasor in (("poz", poz_art), ("el", art(el_ad))):
+        self.tur = {"poz": "float", "el": f"float-{kirpma}", "avuc": "float"}
+        for ad, klasor in (("poz", poz_art), ("el", art(el_ad)), ("avuc", poz_art and art("avuc"))):
             bin_ = os.path.join(klasor, "subgraph_0_tidl_net.bin") if klasor else None
             if onbellek and bin_ and os.path.exists(bin_):
                 with open(bin_, "rb") as f:
@@ -106,6 +120,9 @@ class Tanici:
         else:               # yalnız iskelet ve el modeli (onbellek_doldur.py: önbellek zaman modelinden bağımsız)
             self.zaman, self.eller = None, True
         self.poz = oturum(os.path.join(onnx_klasoru, "poz.onnx"), poz_art, cekirdek=2)
+        # avuç bulucu iskeletle aynı çekirdekte (C7x_2), hemen ardından; poz_float'ta o da float
+        self.avuc = (oturum(os.path.join(onnx_klasoru, "avuc.onnx"), poz_art and art("avuc"), cekirdek=2)
+                     if self.el_bulucu == "avuc" else None)
         self.el = (oturum(os.path.join(onnx_klasoru, f"{el_ad}.onnx"), art(el_ad), cekirdek=1)
                    if self.eller else None)
         self.kirpma = ortak.ElKirpmaGirdileri()
@@ -120,6 +137,8 @@ class Tanici:
         self.son_eller = []             # ellerin son işlenen karesi: [(kutu, noktalar [21,3] kırpmada, var) | None]
         self.izleyici = ortak.IskeletIzleyici()
         self.bekleyen = None            # ardışık düzen: iskeleti hesaplanmış, elleri işlenmemiş kare
+                                        # (Y, UV, noktalar640, kişi kutusu 640, avuç tespitleri)
+        self.onceki_el = [None, None]   # takip: son işlenen karenin el noktaları (640 px) ya da None
 
     def _calistir(self, ad, s, girdi, ozet):
         """Modeli çalıştırır; önbellek açıksa (PC) önce önbelleğe bakar. Dönüş: (çıktılar, ms)."""
@@ -131,7 +150,12 @@ class Tanici:
                 return self.onbellek[anahtar], 0.0
         cikti = s.run(None, girdi)
         # el modeli: (noktalar [1,63], var [1,1]); sıra boyuta göre sabitlenir (TIDL çıkış sırasını değiştirebilir)
-        cikti = cikti[0] if ad == "poz" else tuple(sorted(cikti, key=lambda x: -x.size))
+        if ad == "poz":
+            cikti = cikti[0]
+        elif ad == "avuc":              # çıkış sırası TIDL'de değişebilir: boyuta göre skor8, kutu8, skor16, kutu16
+            cikti = tuple(sorted(cikti, key=lambda x: AVUC_BOYUT[x.size]))
+        else:
+            cikti = tuple(sorted(cikti, key=lambda x: -x.size))
         if anahtar:
             with self.kilit:
                 self.onbellek[anahtar] = cikti
@@ -139,7 +163,13 @@ class Tanici:
         return cikti, (time.perf_counter() - t) * 1000
 
     def _poz(self, Y, UV):
-        return self._calistir("poz", self.poz, {"y": Y, "uv": UV}, lambda: Y.tobytes() + UV.tobytes())
+        """İskelet modeli ve (varsa) avuç bulucu, aynı çekirdekte art arda. Dönüş: (tespit, avuç çıktıları, ms, avuç ms)."""
+        tespit, ms = self._calistir("poz", self.poz, {"y": Y, "uv": UV}, lambda: Y.tobytes() + UV.tobytes())
+        if self.avuc is None:
+            return tespit, None, ms, 0.0
+        avuc, ms_a = self._calistir("avuc", self.avuc, {"y": Y, "uv": UV},
+                                    lambda: b"avuc" + Y.tobytes() + UV.tobytes())
+        return tespit, avuc, ms, ms_a
 
     def onbellek_kaydet(self):
         """Yeni kare varsa önbelleği yazar (geçici dosya + yeniden adlandırma: aynı anda çalışan süreçler bozmaz)."""
@@ -157,13 +187,19 @@ class Tanici:
             return 0.0, 0.0
         t = time.perf_counter()
         model_ms = 0.0
-        Y, UV, noktalar = self.bekleyen
+        Y, UV, noktalar, kisi_kutu, avuc = self.bekleyen
         self.bekleyen = None
         oz, self.son_eller = [], []
-        for kutu in (ortak.el_kutulari(noktalar) if noktalar is not None else (None, None)):
+        if self.el_bulucu == "avuc":
+            kutular = eb.el_kutulari_dedektor(avuc, noktalar, kisi_kutu, *(
+                (self.onceki_el, True, True) if self.takip else (None, False, False)))
+        else:
+            kutular = ortak.el_kutulari(noktalar) if noktalar is not None else (None, None)
+        for e, kutu in enumerate(kutular):
             if kutu is None:
                 oz.append(np.zeros(ortak.EL_OZ, np.float32))
                 self.son_eller.append(None)
+                self.onceki_el[e] = None
                 continue
             if self.kirpma_turu == "a53":     # v2: tam açıyla döndürülmüş kırpma A53'te (karşılaştırma için)
                 y, uv = ortak.el_kirp_a53(Y[0, 0], UV[0], kutu)
@@ -175,6 +211,8 @@ class Tanici:
                                         lambda: b"el" + Y.tobytes() + UV.tobytes() + np.array(kutu).tobytes())
             model_ms += ms
             oz.append(ortak.el_ozelligi(n, float(np.ravel(v)[0]), fark))
+            self.onceki_el[e] = (ortak.el_noktalari_giriste(kutu, np.asarray(n).reshape(21, 3))
+                                 if float(np.ravel(v)[0]) >= eb.TAKIP_ESIK else None)
             self.son_eller.append((kutu, np.asarray(n, np.float32).reshape(21, 3), float(np.ravel(v)[0])))
         self.el_ozellikleri.append(np.concatenate(oz))
         toplam = (time.perf_counter() - t) * 1000
@@ -188,22 +226,25 @@ class Tanici:
         UV = UV.reshape(1, ortak.POZ // 2, ortak.POZ // 2, 2)
         is_ = self.is_parcacigi.submit(self._poz, Y, UV)
         t_el, t_el_a53 = self._bekleyeni_bitir() if self.eller else (0.0, 0.0)   # önceki kare, iskeletle aynı anda
-        tespit, t_poz = is_.result()
+        tespit, avuc_ham_cikti, t_poz, t_avuc = is_.result()
+        t_poz += t_avuc
+        avuc = eb.coz(*avuc_ham(avuc_ham_cikti)) if avuc_ham_cikti is not None else None
         if self.poz_kart:
             tespit = kart_guvenini_cevir(tespit)
         kisi = ortak.kisi_sec(tespit)
-        noktalar640 = None
+        noktalar640 = kisi_kutu = None
         if kisi is not None:
             noktalar, kutu = ortak.ham_noktalar(kisi, olcek)
             oz = self.izleyici.adim(noktalar, kutu)
-            noktalar640 = ortak.ham_noktalar(kisi, 1.0)[0]
+            noktalar640, kisi_kutu = ortak.ham_noktalar(kisi, 1.0)
             self.son_iskelet = (noktalar640, olcek)
         else:
             self.son_iskelet = None
             oz = self.izleyici.adim(None, None)
         if self.eller:
-            self.bekleyen = (Y, UV, noktalar640)
-        self.sureler.append((t_poz, t_el, (time.perf_counter() - t0) * 1000, t_el_a53))
+            self.bekleyen = (Y, UV, noktalar640, kisi_kutu, avuc)
+        # sureler: iskelet (+ avuç) ms, el ms, kare ms, elin A53 payı ms, avuç ms (iskelet süresinin içinde)
+        self.sureler.append((t_poz, t_el, (time.perf_counter() - t0) * 1000, t_el_a53, t_avuc))
         self.iskeletler.append(oz)
         return oz
 

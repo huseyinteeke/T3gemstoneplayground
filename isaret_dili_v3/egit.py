@@ -24,7 +24,8 @@ KELIME20 = KELIMELER[:-1]
 # Deney merdiveni: her basamak bir kararın etkisini ölçer (karsilastir.py).
 #   fps:   zaman modelinin kare hızı (7,5 = v2; 15 = v3), n: pencere (kare); ikisi de ≈ 2,1 s
 #   el:    el kırpması: "a53" = v2 (tam açıyla döndürme, A53'te), "q90" = v3 (model içinde, 90°'lik adımlar),
-#          "yok" = döndürmesiz, None = el yok (yalnız iskelet)
+#          "yok" = döndürmesiz, None = el yok (yalnız iskelet); "avuc" / "avuct": kutu avuç bulucudan (takipsiz /
+#          takipli), kırpma q90 gibi model içinde
 #   yok:   "işaret yok" sınıfı var mı (21 sınıf); yoksa 20 kelime
 #   genisleme, katman: zaman modelinin evrişimleri (ortak.ZamanModeli)
 DENEYLER = {
@@ -36,7 +37,14 @@ DENEYLER = {
     # S2k çapraz doğrulamada S2'den iyi çıktı (0,919 -> 0,932, p < 0,0001): sonraki basamaklar iki ortak katmanla
     "S3": dict(fps=15, n=32, el="q90", yok=False, katman=2),       # S2k + model içi kırpma (90°'lik adımlar)
     "S3y": dict(fps=15, n=32, el="yok", yok=False, katman=2),      # S2k, döndürmesiz kırpma (karşılaştırma)
-    "S4": dict(fps=15, n=32, el="q90", yok=True, katman=2),        # S3 + "işaret yok" sınıfı (son model)
+    "S4": dict(fps=15, n=32, el="q90", yok=True, katman=2),        # S3 + "işaret yok" sınıfı (v3'ün ilk modeli)
+    # El kırpması iskeletten bağımsız avuç bulucudan (el_bulucu.py): kamera yakın/alçakken dirsekler kadraj dışında
+    # kalınca iskeletten kurulan kutu eli kaçırıyordu (docs/KART_DEVIR_NOTU.md)
+    "S5": dict(fps=15, n=32, el="avuct", yok=True, katman=2),      # S4, takip + avuç bulucu + iskelet yedeği (son model)
+    "S5a": dict(fps=15, n=32, el="avuc", yok=True, katman=2),      # S4, avuç bulucu, takipsiz (karşılaştırma)
+    # "el var" eşiği (ortak.EL_VAR_ESIK, 0,5): düşürülünce el modelinin emin olmadığı eller de özelliğe girer
+    "S5e4": dict(fps=15, n=32, el="avuct", yok=True, katman=2, el_var_esik=0.4),
+    "S5e3": dict(fps=15, n=32, el="avuct", yok=True, katman=2, el_var_esik=0.3),
 }
 DONEM = 200
 KAYMA = 0.4              # eğitimde pencere ±0,4 s kaydırılır (v2: 7,5 FPS'te ±3 kare; kısa klipte baş da dolar)
@@ -64,10 +72,18 @@ def kare_sirasi(T, fps):
     return np.arange(0, T, 2)[:max(1, T // 2)]
 
 
-def veri_yukle(klasor, el="q90", fps=15):
-    """Özellik dosyaları -> klipler (önbellekli). El türü bu klipte yoksa ("işaret yok" kliplerinde yalnız q90)
-    el = None sayılır."""
-    onbellek = os.path.join(klasor, f"_onbellek_{el}_{fps}.pkl")
+def veri_yukle(klasor, el="q90", fps=15, el_var_esik=None):
+    """Özellik dosyaları -> klipler (önbellekli). El türü bu klipte yoksa el = None sayılır.
+    el_var_esik: el özelliğinin "el var" eşiği (verilmezse ortak.EL_VAR_ESIK); kartta da aynısı kullanılmalı."""
+    if el_var_esik is not None and el_var_esik != ortak.EL_VAR_ESIK:
+        eski = ortak.EL_VAR_ESIK
+        ortak.EL_VAR_ESIK = el_var_esik
+        try:
+            return veri_yukle(klasor, el, fps)
+        finally:
+            ortak.EL_VAR_ESIK = eski
+    ek = "" if ortak.EL_VAR_ESIK == 0.5 else f"_v{ortak.EL_VAR_ESIK:g}"
+    onbellek = os.path.join(klasor, f"_onbellek_{el}_{fps}{ek}.pkl")
     dosyalar = sorted(f for f in glob.glob(os.path.join(klasor, "*.npz")) if not f.endswith(".part.npz"))
     if os.path.exists(onbellek):
         with open(onbellek, "rb") as f:
@@ -291,7 +307,7 @@ def capraz_dogrulama(havuz, ayar, tohumlar=(0, 1, 2), kat=5, donem=DONEM):
 
 
 def havuz_ve_test(klasor, ayar):
-    klipler = veri_yukle(klasor, ayar["el"] or "q90", ayar["fps"])
+    klipler = veri_yukle(klasor, ayar["el"] or "q90", ayar["fps"], ayar.get("el_var_esik"))
     if not ayar["yok"]:
         klipler = [k for k in klipler if k["kelime"] != ISARET_YOK]
     return [k for k in klipler if not test_mi(k)], [k for k in klipler if test_mi(k)]
@@ -307,7 +323,7 @@ def karisiklik(gercek, tahmin_, K):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("klasor")
-    ap.add_argument("--deney", default="S4", choices=sorted(DENEYLER))
+    ap.add_argument("--deney", default="S5", choices=sorted(DENEYLER))
     ap.add_argument("--cv", action="store_true")
     ap.add_argument("--tohumlar", default="0,1,2", help="virgülle; tek model için 0")
     ap.add_argument("--donem", type=int, default=DONEM)
@@ -319,7 +335,7 @@ def main():
     print(f"{a.deney} {ayar}: eğitim havuzu {len(havuz)} klip ({len({k['isaretci'] for k in havuz})} işaretçi), "
           f"ayrılmış test {len(test)} klip ({len({k['isaretci'] for k in test})} işaretçi)")
     if a.cv:
-        p = capraz_dogrulama(havuz, ayar, donem=a.donem)
+        p = capraz_dogrulama(havuz, ayar, tohumlar=[int(t) for t in a.tohumlar.split(",")], donem=a.donem)
         g = np.array([k["etiket"] for k in havuz])
         d = (p.argmax(2) == g[None])
         print(f"çapraz doğrulama doğruluğu: {d.mean():.3f} (tohumlara göre {d.mean(1).round(3).tolist()})")
@@ -336,7 +352,7 @@ def main():
     p = np.mean(logp, 0).argmax(1)              # topluluk: logit'lerin ortalaması (ONNX'teki gibi)
     yok = KELIMELER.index(ISARET_YOK)
     h = g != yok
-    print(f"ayrılmış test, 20 kelime: doğruluk {(p[h] == g[h]).mean():.3f} ({(p[h] == g[h]).sum()}/{h.sum()})"
+    print(f"ayrılmış test, {len(KELIME20)} kelime: doğruluk {(p[h] == g[h]).mean():.3f} ({(p[h] == g[h]).sum()}/{h.sum()})"
           + (f", 'işaret yok' dediği {(p[h] == yok).mean():.3f}" if ayar["yok"] else ""))
     if ayar["yok"] and (~h).any():
         print(f"ayrılmış test, işaret olmayan {(~h).sum()} klip: 'işaret yok' dediği {(p[~h] == yok).mean():.3f}")

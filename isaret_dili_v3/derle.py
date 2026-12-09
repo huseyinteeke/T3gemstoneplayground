@@ -6,6 +6,7 @@
 #                                                          derlemesi PC'de ~15 dk sürer)
 #            python3 derle.py artifacts_16 16 el_kirpik  -> v2'nin el modeli (kırpma A53'te); yalnız kartta iki
 #                                                          kırpma yolunun hızını karşılaştırmak için (kart_tani.py --a53-kirpma)
+#            python3 derle.py artifacts_16 8 avuc  -> avuç bulucu (el_bulucu.py; kalibrasyon_hazirla.py ... --avuc)
 #            İskelet modeli her durumda 8 bittir (TI'ın kendi ayarları: baş ve gövde ilk katmanı 16 bit).
 # Çıktı:     <klasör>/zaman, <klasör>/el, <klasör>/poz  -> karta bu klasörler gider
 #            El modeli karışık hassasiyet: python3 derle.py artifacts_16 8 el (kırpma ve çıkış katmanları 16 bit,
@@ -53,6 +54,13 @@ if _el_onnx is not None and os.environ.get("EL_16BIT", "kirpma") == "kirpma":
             _adlar += list(n.output)
     _adlar += [n.output[0] for n in _el_onnx.graph.node[-5:] if n.op_type != "Constant"]   # GAP, Gemm'ler, Sigmoid
     EL_16BIT = ", ".join(_adlar)
+# Avuç bulucu: ön kısım (küçültme matrisleri, renk) ve 4 çıkış evrişimi 16 bit, gövde 8 bit. AVUC_16BIT=yok: tümü 8 bit
+_avuc_onnx = onnx.load("onnx/avuc.onnx", load_external_data=False) if os.path.exists("onnx/avuc.onnx") else None
+AVUC_16BIT = ""
+if _avuc_onnx is not None and os.environ.get("AVUC_16BIT", "on") == "on":
+    _adlar = [o for n in _avuc_onnx.graph.node if n.op_type != "Constant" and n.name.startswith("on_/")
+              for o in n.output]
+    AVUC_16BIT = ", ".join(_adlar + ["skor8", "kutu8", "skor16", "kutu16"])
 # 8 bit el için TI'ın doğruluk ayarları (EL_IYI=1) ve otomatik karışık hassasiyet (EL_KARISIK_ORAN: 16 bite
 # geçirilecek katmanları TIDL seçer; 1,2 = en çok %20 fazla hesap)
 EL_8BIT_EK = {}
@@ -69,6 +77,9 @@ ISLER = [
                  **({"advanced_options:output_feature_16bit_names_list": EL_16BIT} if BIT == 8 and EL_16BIT else {}),
                  **(EL_8BIT_EK if BIT == 8 else {})}),
     ("el_kirpik", BIT, {"advanced_options:calibration_iterations": 5}),
+    # Avuç bulucu (el_bulucu.py): 8 bit; küçültme + renk katmanları ve çıkış evrişimleri 16 bit (AVUC_16BIT)
+    ("avuc", 8, {"advanced_options:calibration_iterations": 10,
+                 **({"advanced_options:output_feature_16bit_names_list": AVUC_16BIT} if AVUC_16BIT else {})}),
     ("poz", 8, {"advanced_options:calibration_iterations": 4,     # TI: 12; PC'de çok yavaş, 4 yeterli
                 "advanced_options:activation_clipping": 1, "advanced_options:weight_clipping": 1,
                 "advanced_options:bias_calibration": 1, "advanced_options:pre_batchnorm_fold": 1,

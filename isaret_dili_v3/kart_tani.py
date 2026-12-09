@@ -229,6 +229,9 @@ def main():
     ap.add_argument("--vpac-kontrol", type=int, default=8)
     ap.add_argument("--el", default=None, help="el modelinin başka bir derleme klasörü (ör. artifacts_deneme/el_8bit)")
     ap.add_argument("--a53-kirpma", action="store_true", help="el kırpması A53'te (v2), hız karşılaştırması için")
+    ap.add_argument("--el-bulucu", default="avuc", choices=("avuc", "iskelet"),
+                    help="el kırpması: avuç bulucu (varsayılan; zaman modeli bununla eğitildi) ya da eski iskelet yolu")
+    ap.add_argument("--takipsiz", action="store_true", help="yalnız avuç bulucu (takip ve iskelet yedeği yok; zaman modeli takipli yolla eğitildi)")
     ap.add_argument("--yok-kayma", type=float, default=0.0,
                     help="'işaret yok' logit'inden çıkarılır; ör. 1: kelimeler daha az kaçırılır, yanlış alarm artar")
     ap.add_argument("--orneklem", type=int, default=0,
@@ -263,7 +266,7 @@ def main():
         print(f"El modeli: {a.el}", flush=True)
     tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, kirpma="a53" if a.a53_kirpma else "model",
                            el_artifacts=a.el,
-                           yok_kayma=a.yok_kayma)
+                           yok_kayma=a.yok_kayma, el_bulucu=a.el_bulucu, takip=not a.takipsiz)
     kirpma_adi = "A53 (v2, numpy)" if a.a53_kirpma else "el modelinin içinde (C7x_1)"
     yukleme_s = time.perf_counter() - t
     olcekleyici = ArmOlcekleyici()
@@ -351,13 +354,14 @@ def main():
 
     if not kare_ms:
         raise SystemExit("\nHiç kare işlenmedi: videolar okunamadı (yukarıdaki satırlara bakın).")
-    s = np.array(tanici.sureler) if tanici.sureler else np.zeros((1, 4))
+    s = np.array(tanici.sureler) if tanici.sureler else np.zeros((1, 5))
     cozme = float(np.mean(cozucu.cozme_ms)) if cozucu.cozme_ms else 0.0
     fps = islenen / toplam_s if toplam_s > 0 else 0.0
     print(f"\n{islenen} kare işlendi, {toplam_s:.1f} s: {fps:.1f} kare/s (çözme aynı anda, dahil; videodan "
           f"{ortak.HEDEF_FPS:g} FPS'te kare seçilir)")
     el_ad = "A53 kırpma + C7x_1 el modeli" if a.a53_kirpma else "A53 ağırlıklar + C7x_1 kırpma ve el modeli"
-    print(f"Kare başına: ölçekleme {np.mean(olcek_ms):.1f} ms, iskelet (C7x_2) {s[:, 0].mean():.1f} ms, "
+    print(f"Kare başına: ölçekleme {np.mean(olcek_ms):.1f} ms, iskelet + avuç (C7x_2) {s[:, 0].mean():.1f} ms "
+          f"(avuç {s[:, 4].mean():.1f} ms), "
           f"el ({el_ad}, iki el) {s[:, 1].mean():.1f} ms (bunun A53'teki kısmı {s[:, 3].mean():.1f} ms), "
           f"modeller birlikte (aynı anda) {s[:, 2].mean():.1f} ms; ölçekleme + modeller {np.mean(kare_ms):.1f} ms "
           f"(p95 {np.percentile(kare_ms, 95):.1f}); çözme {cozme:.1f} ms (ayrı iş parçacığında); "
@@ -395,6 +399,8 @@ def main():
             "kare_basina_iskelet_ms": round(float(s[:, 0].mean()), 2),
             "kare_basina_el_ms": round(float(s[:, 1].mean()), 2),
             "kare_basina_el_a53_ms": round(float(s[:, 3].mean()), 2),
+            "kare_basina_avuc_ms": round(float(s[:, 4].mean()), 2),
+            "el_bulucu": a.el_bulucu + ("" if a.takipsiz or a.el_bulucu != "avuc" else "+takip"),
             "el_kirpma": kirpma_adi,
             "kare_basina_cozme_ms": round(cozme, 2),
             "zaman_modeli_ms": round(float(np.mean(zaman_ms)), 2),

@@ -239,6 +239,9 @@ def main():
     ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
     ap.add_argument("--arm", action="store_true", help="ölçeklemeyi VPAC yerine A53'te yap")
     ap.add_argument("--yok-kayma", type=float, default=0.0)
+    ap.add_argument("--el-bulucu", default="avuc", choices=("avuc", "iskelet"),
+                    help="el kırpması: avuç bulucu (varsayılan; zaman modeli bununla eğitildi) ya da eski iskelet yolu")
+    ap.add_argument("--takipsiz", action="store_true", help="yalnız avuç bulucu (takip ve iskelet yedeği yok; zaman modeli takipli yolla eğitildi)")
     ap.add_argument("--el", default=None, help="el modelinin başka bir derleme klasörü (ör. artifacts_deneme/el_8bit)")
     ap.add_argument("--esik", type=float, default=0.5, help="kelimenin yazılması için en düşük olasılık")
     ap.add_argument("--adim", type=int, default=3, help="zaman modeli kaç karede bir çalışır (3: saniyede 5)")
@@ -251,7 +254,7 @@ def main():
     a = ap.parse_args()
     signal.signal(signal.SIGINT, lambda *_: DUR.set())
 
-    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma, el_artifacts=a.el)
+    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma, el_artifacts=a.el, el_bulucu=a.el_bulucu, takip=not a.takipsiz)
     olcekleyici = kart_tani.ArmOlcekleyici()
     if not a.arm:
         try:
@@ -337,11 +340,11 @@ def main():
     olcekleyici.kapat()
     if kayit:
         kayit.close()
-    s = np.array(tanici.sureler) if tanici.sureler else np.zeros((1, 4))
+    s = np.array(tanici.sureler) if tanici.sureler else np.zeros((1, 5))
     print(f"\n\n{n} kare, {sure:.0f} s: işlenen {n / max(sure, 1e-6):.1f} FPS (hedef {ortak.HEDEF_FPS:g}); "
           f"yetişilemeyip atlanan {atlanan} kare")
     if kare_ms:
-        print(f"Kare başına: iskelet (C7x_2) {s[:, 0].mean():.1f} ms, el (iki el) {s[:, 1].mean():.1f} ms (A53 payı "
+        print(f"Kare başına: iskelet + avuç (C7x_2) {s[:, 0].mean():.1f} ms (avuç {s[:, 4].mean():.1f}), el (iki el) {s[:, 1].mean():.1f} ms (A53 payı "
               f"{s[:, 3].mean():.1f} ms), ölçekleme + modeller {np.mean(kare_ms):.1f} ms (p95 "
               f"{np.percentile(kare_ms, 95):.1f}); çözme {np.mean(kaynak.cozme_ms):.1f} ms (ayrı iş parçacığında); "
               f"zaman modeli {np.mean(zaman_ms) if zaman_ms else 0:.2f} ms/karar")

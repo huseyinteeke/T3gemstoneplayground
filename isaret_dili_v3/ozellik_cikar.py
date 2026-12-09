@@ -11,7 +11,14 @@
 #     tür: "q90" = model içi kırpma (90°'lik adımlarla döndürme; v3'ün kartı)
 #          "a53" = v2'nin kırpması (tam açıyla döndürme, A53'te numpy; karşılaştırma için)
 #          "yok" = döndürmesiz kırpma (karşılaştırma için)
-#     "işaret yok" kliplerinde yalnız "q90" (karşılaştırmalar 20 kelimenin klipleriyle yapılır)
+#          "avuc" = iskeletten bağımsız el bulucu (el_bulucu.py, avuç modeli) + model içi kırpma
+#          "avuct" = kartın yolu: önce takip (önceki karenin el noktalarından kırpma), el kaybolunca avuç bulucu, o da
+#                    yoksa ve dirsek görünüyorsa iskeletten kutu (el_bulucu.el_kutulari_dedektor, el_bulucu_olc.py'de
+#                    "takip+avuc+isk": dirsekler kadraj dışındayken de, içindeyken de en çok eli bulan birleşim)
+#       el_<tür>_kutu [T, 2, 4]: "avuc"/"avuct" türlerinin kırpması (el yoksa NaN); avuc_sayi [T]: avuç tespiti sayısı
+#     "işaret yok" kliplerinde "a53" ve "yok" hesaplanmaz (karşılaştırmalar 20 kelimenin klipleriyle yapılır)
+#   --turler q90,avuc,avuct: yalnız bu türler (varsayılan hepsi)
+#   --gpu: iskelet ve avuç modelleri CUDA'da (onnxruntime-gpu; TF32 kapalı: CPU ile fark < 0,001 px), ~6 kat hızlı
 # Kartla aynı: iskelet girişi uzun kenarı 512'ye ölçeklenmiş görüntü (AUTSL'de ölçekleme yok), 640x640 tuvalde.
 # El kırpması iskelet girişinden alınır; model içi kırpmanın numpy karşılığı (ortak.el_kirp_model_ici) kullanılır
 # (C7x'teki kırpmayla aynı; kart taklidinde fark < 0,02 gri seviye).
@@ -24,11 +31,14 @@ import time
 import numpy as np
 import onnxruntime as ort
 
+import el_bulucu
 import ortak
+from avuc_hazirla import avuc_ham
 from ortak import NOKTA
 
 ESIK = 0.3                  # kişi skoru eşiği
-TURLER = ("q90", "a53", "yok")
+TURLER = ("q90", "a53", "yok", "avuc", "avuct")
+AVUC_TURLER = ("avuc", "avuct")
 
 
 def el_noktalari(el, Y, UV, kutu, tur):
@@ -44,7 +54,7 @@ def el_noktalari(el, Y, UV, kutu, tur):
     return n.reshape(21, 3), float(v.ravel()[0]), fark
 
 
-def iskelet_ve_el(kareler, poz, el, turler=TURLER):
+def iskelet_ve_el(kareler, poz, el, turler=TURLER, avuc=None):
     T = len(kareler)
     d = dict(noktalar=np.zeros((T, NOKTA, 3), np.float32), kutu=np.zeros((T, 4), np.float32),
              var=np.zeros(T, bool), k640=np.zeros((T, NOKTA, 3), np.float32),
@@ -53,19 +63,46 @@ def iskelet_ve_el(kareler, poz, el, turler=TURLER):
         d[f"el_{tur}_noktalar"] = np.zeros((T, 2, 21, 3), np.float32)
         d[f"el_{tur}_var"] = np.full((T, 2), -1.0, np.float32)
         d[f"el_{tur}_fark"] = np.zeros((T, 2), np.float32)
+        if tur in AVUC_TURLER:
+            d[f"el_{tur}_kutu"] = np.full((T, 2, 4), np.nan, np.float32)
+    eski_turler = [t for t in turler if t not in AVUC_TURLER]
+    avuc_turler = [t for t in turler if t in AVUC_TURLER]
+    if avuc_turler:
+        d["avuc_sayi"] = np.zeros(T, np.int16)
+    onceki = [None, None]                     # takip ("avuct"): önceki karenin el noktaları (640 px)
     for t, yuv in enumerate(kareler):
         Y, UV, olcek = ortak.poz_girisi(yuv)
         tespit = ortak.kisi_sec(poz.run(None, {"y": Y, "uv": UV})[0], ESIK)
-        if tespit is None:
+        nok = kkutu = None
+        if tespit is not None:
+            d["noktalar"][t], d["kutu"][t] = ortak.ham_noktalar(tespit, olcek)
+            d["var"][t] = True
+            d["k640"][t], kkutu = ortak.ham_noktalar(tespit, 1.0)
+            nok = d["k640"][t]
+        if avuc_turler:
+            # kartta da aynı: el bulucu kişiden bağımsız çalışır; iskelet yalnız sol/sağ ve kişi kutusu için
+            tespitler = el_bulucu.coz(*avuc_ham(avuc.run(None, {"y": Y, "uv": UV})))
+            d["avuc_sayi"][t] = len(tespitler)
+            for tur in avuc_turler:
+                kutular = el_bulucu.el_kutulari_dedektor(tespitler, nok, kkutu, *(
+                    (onceki, True, True) if tur == "avuct" else (None, False, False)))
+                for e, kutu in enumerate(kutular):
+                    if kutu is None:
+                        if tur == "avuct":
+                            onceki[e] = None
+                        continue
+                    d[f"el_{tur}_kutu"][t, e] = kutu
+                    n, v, fark = el_noktalari(el, Y[0, 0], UV[0], kutu, "q90")
+                    d[f"el_{tur}_noktalar"][t, e], d[f"el_{tur}_var"][t, e], d[f"el_{tur}_fark"][t, e] = n, v, fark
+                    if tur == "avuct":
+                        onceki[e] = ortak.el_noktalari_giriste(kutu, n) if v >= el_bulucu.TAKIP_ESIK else None
+        if tespit is None or not eski_turler:
             continue
-        d["noktalar"][t], d["kutu"][t] = ortak.ham_noktalar(tespit, olcek)
-        d["var"][t] = True
-        d["k640"][t], _ = ortak.ham_noktalar(tespit, 1.0)
         for e, kutu in enumerate(ortak.el_kutulari(d["k640"][t])):
             if kutu is None:
                 continue
             d["el_kutu"][t, e] = kutu
-            for tur in turler:
+            for tur in eski_turler:
                 n, v, fark = el_noktalari(el, Y[0, 0], UV[0], kutu, tur)
                 d[f"el_{tur}_noktalar"][t, e], d[f"el_{tur}_var"][t, e], d[f"el_{tur}_fark"][t, e] = n, v, fark
     return d
@@ -76,12 +113,22 @@ def main():
     parca, adet = 0, 1
     if "--parca" in sys.argv:
         parca, adet = map(int, sys.argv[sys.argv.index("--parca") + 1].split("/"))
+    secilen = TURLER
+    if "--turler" in sys.argv:
+        secilen = tuple(sys.argv[sys.argv.index("--turler") + 1].split(","))
+        assert set(secilen) <= set(TURLER), secilen
     os.makedirs(cikti, exist_ok=True)
     so = ort.SessionOptions()
     so.intra_op_num_threads = 1          # süreç başına tek iş parçacığı: n süreç birlikte en hızlısı
     so.inter_op_num_threads = 1
-    poz = ort.InferenceSession("onnx/poz.onnx", so, providers=["CPUExecutionProvider"])
+    saglayici = ["CPUExecutionProvider"]
+    if "--gpu" in sys.argv:
+        ort.preload_dlls()
+        saglayici = [("CUDAExecutionProvider", {"use_tf32": 0}), "CPUExecutionProvider"]
+    poz = ort.InferenceSession("onnx/poz.onnx", so, providers=saglayici)
     el = ort.InferenceSession("onnx/el_kirpik.onnx", so, providers=["CPUExecutionProvider"])
+    avuc = ort.InferenceSession("onnx/avuc.onnx", so, providers=saglayici) \
+        if set(secilen) & set(AVUC_TURLER) else None
     satirlar = list(csv.DictReader(open(os.path.join(veri, "secim.csv"), encoding="utf-8")))
     # önce 20 kelimenin klipleri, sonra "işaret yok" klipleri (yarıda kesilirse ilk deneyler başlayabilsin)
     satirlar.sort(key=lambda s: (s["etiket"] == ortak.ISARET_YOK, s["bolum"] != "test", s["klip"]))
@@ -98,8 +145,9 @@ def main():
         etiket = dict(fps=fps, boyut=np.array([gw, gh]), bolum=s["bolum"], klip=s["klip"], etiket=s["etiket"],
                       autsl_sinif=int(s["autsl_sinif"]), autsl_ad=s["autsl_ad"], olumsuz_grup=s["olumsuz_grup"],
                       isaretci=s["klip"].split("_")[0])
-        turler = TURLER if s["etiket"] != ortak.ISARET_YOK else ("q90",)   # karşılaştırmalar yalnız 20 kelimede
-        np.savez_compressed(hedef + ".part.npz", **iskelet_ve_el(kareler, poz, el, turler), **etiket)
+        turler = secilen if s["etiket"] != ortak.ISARET_YOK else \
+            tuple(t for t in secilen if t not in ("a53", "yok"))        # karşılaştırmalar yalnız 20 kelimede
+        np.savez_compressed(hedef + ".part.npz", **iskelet_ve_el(kareler, poz, el, turler, avuc), **etiket)
         os.replace(hedef + ".part.npz", hedef)
         kare_say += len(kareler)
         if (n + 1) % 20 == 0 or n + 1 == len(satirlar):

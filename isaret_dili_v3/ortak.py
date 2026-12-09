@@ -33,8 +33,10 @@ except ImportError:
 # ---- Ayarlar ----
 ISARET_YOK = "isaret_yok"
 KELIMELER = ["selam", "tesekkur", "evet", "hayir", "tamam", "yardim", "ozur_dilemek", "hoscakal", "anne", "baba",
-             "arkadas", "ev", "okul", "doktor", "hastane", "telefon", "icmek", "yemek", "nasil", "nerede", ISARET_YOK]
-K = len(KELIMELER)  # 21 sınıf
+             "arkadas", "ev", "okul", "doktor", "telefon", "icmek", "yemek", "nasil", "nerede", ISARET_YOK]
+# Çıkarılan kelimeler: klipleri hiç kullanılmaz (ne kelime ne "işaret yok" olarak). "hastane": takım kararı, 9 Aralık 2026
+CIKARILAN = ["hastane"]
+K = len(KELIMELER)  # 20 sınıf: 19 kelime + işaret yok
 N = 32            # pencere: zaman modelinin gördüğü kare sayısı (32 / 15 ≈ 2,1 s)
 ZAMAN_FPS = 15.0  # zaman modelinin gördüğü kare hızı
 HEDEF_FPS = ZAMAN_FPS   # kartta saniyede işlenen kare (30 FPS videoda her 2. kare)

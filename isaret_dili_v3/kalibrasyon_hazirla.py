@@ -9,6 +9,7 @@
 #            kalibrasyon/el_kirpik/*.npz (aynı ellerin A53'te kırpılmışı: v2'nin el modeli girişi; yalnız kartta
 #                                     iki kırpma yolunun hızını karşılaştırmak için, derle.py ... el_kirpik)
 #            kalibrasyon/zaman/*.npz (iskelet, el: 32 karelik pencereler, 50 adet)
+#            Avuç bulucu: python kalibrasyon_hazirla.py <video klasörü> --avuc -> kalibrasyon/avuc/*.npz (y, uv; 24 adet)
 # Ayrılmış test işaretçileri (AUTSL test bölümü) kullanılmaz.
 
 import csv
@@ -22,6 +23,35 @@ import onnxruntime as ort
 import ortak
 
 yalniz_zaman = "--yalniz-zaman" in sys.argv
+
+
+def avuc_kalibrasyon(veri, adet=24):
+    """Avuç bulucunun (onnx/avuc.onnx) örnekleri: iskelet modelinin 640x640 NV12 girişi; eğitim işaretçilerinin
+    rastgele kareleri, yarısı kartın kamerası gibi kırpılmış (görüntünün üstteki %62'si: dirsekler kadraj dışında).
+    veri: secim.csv'li AUTSL klasörü ya da <kelime>/<video> klasörü (test_ ile başlayan videolar atlanır)."""
+    rng = np.random.default_rng(2)
+    if os.path.exists(os.path.join(veri, "secim.csv")):
+        videolar = [os.path.join(veri, s["bolum"], s["klip"] + "_color.mp4")
+                    for s in csv.DictReader(open(os.path.join(veri, "secim.csv"), encoding="utf-8"))
+                    if s["bolum"] != "test" and s["etiket"] != ortak.ISARET_YOK]
+    else:
+        videolar = [str(v) for _, v in ortak.videolari_listele(veri) if not v.name.startswith("test_")]
+    shutil.rmtree("kalibrasyon/avuc", ignore_errors=True)
+    os.makedirs("kalibrasyon/avuc")
+    for j, i in enumerate(rng.permutation(len(videolar))[:adet]):
+        kareler, _ = ortak.yuv_kareleri(videolar[i])
+        y, u, v = kareler[int(rng.integers(len(kareler)))]
+        if j % 2:
+            h = int(y.shape[0] * 0.62) // 4 * 4
+            y, u, v = y[:h], u[:h // 2], v[:h // 2]
+        Y, UV, _ = ortak.poz_girisi((y, u, v))
+        np.savez(f"kalibrasyon/avuc/{j:03d}.npz", y=Y, uv=UV)
+    print(f"avuc {adet}")
+
+
+if "--avuc" in sys.argv:
+    avuc_kalibrasyon([x for x in sys.argv[1:] if not x.startswith("--")][0])
+    sys.exit(0)
 argumanlar = [x for x in sys.argv[1:] if x != "--yalniz-zaman"]
 veri = argumanlar[0]
 ozellik = argumanlar[1] if len(argumanlar) > 1 else None

@@ -202,6 +202,9 @@ def main():
     ap.add_argument("--onnx", default=str(KOK / "onnx"))
     ap.add_argument("--artifacts", default=str(KOK / "artifacts_16"))
     ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
+    ap.add_argument("--el-bulucu", default="avuc", choices=("avuc", "iskelet"),
+                    help="el kırpması: avuç bulucu (varsayılan; zaman modeli bununla eğitildi) ya da eski iskelet yolu")
+    ap.add_argument("--takipsiz", action="store_true", help="yalnız avuç bulucu (takip ve iskelet yedeği yok; zaman modeli takipli yolla eğitildi)")
     ap.add_argument("--yok-kayma", type=float, default=0.0,
                     help="'isaret_yok' logit'inden çıkarılır: büyüdükçe kelimeler daha az kaçırılır, yanlış alarm artar")
     ap.add_argument("--esik", type=float, default=0.6, help="kelime yazmak için en düşük olasılık")
@@ -238,7 +241,7 @@ def main():
         os.chmod(kayit_klasoru, 0o777)               # sudo ile çalışsa da kullanıcı dosyaları okuyup silebilsin
         print(f"DENEY: her {a.kaydet}. karede iskelet girişi {kayit_klasoru} klasörüne yazılacak", flush=True)
     t = time.perf_counter()
-    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma)
+    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma, el_bulucu=a.el_bulucu, takip=not a.takipsiz)
     print(f"Modeller yüklendi ({'A53 float' if a.cpu else 'C7x TIDL'}), {time.perf_counter() - t:.1f} s", flush=True)
 
     if a.kaynak == "imx500-isp":

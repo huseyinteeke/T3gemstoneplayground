@@ -1,5 +1,6 @@
 # autsl_indir.py — AUTSL'in resmî arşivinden (ChaLearn) yalnız gereken renkli videoları indirir (~5000 video, ~1 GB).
-#   Hedef: 20 kelimenin bütün klipleri (train, val, test).
+#   Hedef: 20 kelimenin bütün klipleri (train, val, test); CIKARILAN'daki kelimeler (hastane) seçimden sonra atılır
+#   (ne kelime ne "işaret yok" olarak kullanılır; "işaret yok" seçimi değişmez).
 #   "İşaret yok" sınıfının "başka işaret" kısmı: diğer 206 AUTSL işaretinden rastgele klipler (tohum 0). 206 işaretin
 #   156'sı eğitimde kullanılır (train + val'den 1500 klip); testte 150 klip bu işaretlerden, 150 klip eğitimde hiç
 #   görülmeyen 50 işaretten.
@@ -35,6 +36,7 @@ ETIKETLER = {"train": "train/train_labels.csv", "val": "validation/validation_la
 KELIMELER = ["selam", "tesekkur", "evet", "hayir", "tamam", "yardim", "ozur_dilemek", "hoscakal", "anne", "baba",
              "arkadas", "ev", "okul", "doktor", "hastane", "telefon", "icmek", "yemek", "nasil", "nerede"]
 OLUMSUZ = {"havuz": 1500, "test": 300}
+CIKARILAN = ["hastane"]       # ortak.CIKARILAN ile aynı
 
 
 def curl(url, aralik=None, deneme=6):
@@ -143,6 +145,8 @@ def main():
     for b, k, c in (rnd.sample(havuz_olumsuz, OLUMSUZ["havuz"]) + rnd.sample(test_gorulen, OLUMSUZ["test"] // 2)
                     + rnd.sample(test_gorulmeyen, OLUMSUZ["test"] // 2)):
         secim[b].append((k, c))
+    for b in secim:
+        secim[b] = [(k, c) for k, c in secim[b] if siniflar[c] not in CIKARILAN]
     with open(os.path.join(a.cikis, "secim.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["bolum", "klip", "autsl_sinif", "etiket", "autsl_ad", "olumsuz_grup"])
