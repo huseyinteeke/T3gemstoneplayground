@@ -60,3 +60,21 @@ source ~/ti_ortam.sh && python3 derle.py artifacts_16 16 zaman    # 42/43 düğ�
 
 Not: model seçimi (S6b ile S6gc) ayrılmış teste de bakılarak yapıldı; CV de aynı sırayı veriyor.
 Açık: gerçek kart kamerasıyla ölçüm; kesme oranının kartın kadrajına uyup uymadığı.
+
+## Kaynaklar
+
+- Sincan ve Keleş, ChaLearn LAP Large Scale Signer Independent Isolated Sign Language Recognition Challenge (AUTSL),
+  CVPRW 2021: https://openaccess.thecvf.com/content/CVPR2021W/ChaLearn/papers/Sincan_ChaLearn_LAP_Large_Scale_Signer_Independent_Isolated_Sign_Language_Recognition_CVPRW_2021_paper.pdf
+- Vázquez-Enríquez vd., Isolated Sign Language Recognition With Multi-Scale Spatial-Temporal Graph Convolutional
+  Networks, CVPRW 2021: https://openaccess.thecvf.com/content/CVPR2021W/ChaLearn/papers/Vazquez-Enriquez_Isolated_Sign_Language_Recognition_With_Multi-Scale_Spatial-Temporal_Graph_Convolutional_Networks_CVPRW_2021_paper.pdf
+- Boháček ve Hrúz, Sign Pose-Based Transformer for Word-Level Sign Language Recognition (SPOTER), WACVW 2022:
+  https://openaccess.thecvf.com/content/WACV2022W/HADCV/papers/Bohacek_Sign_Pose-Based_Transformer_for_Word-Level_Sign_Language_Recognition_WACVW_2022_paper.pdf
+- One Model is Not Enough: Ensembles for Isolated Sign Language Recognition, Sensors 2022:
+  https://pmc.ncbi.nlm.nih.gov/articles/PMC9269724
+- Google Isolated Sign Language Recognition (Kaggle) 2. sıra çözümü (mixup, zaman/kanal maskesi):
+  https://github.com/ffs333/2nd_place_GISLR
+- 1. sıra çözümünün özeti (1D evrişim yığını, nokta seçimi), CS231n 2024:
+  https://cs231n.stanford.edu/2024/papers/live-non-isolated-sign-language-recognition-using-transformers.pdf
+- TI TVM/TIDL desteklenen işlemler: https://software-dl.ti.com/codegen/docs/tvm/tvm_tidl_users_guide/supported-operators.html
+- edgeai-tidl-tools, sürümlere göre işlem desteği (AM67A kısıtları):
+  https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/docs/supported_ops_rts_versions.md
