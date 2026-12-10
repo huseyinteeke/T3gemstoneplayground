@@ -2,7 +2,7 @@
 
 Türk İşaret Dili, 20 kelime + "işaret yok" (AUTSL). Komutlar `isaret_dili_v3/` klasöründe, terminalde çalıştırılır.
 Windows'taki adımlar bir Python ortamında (venv), derleme ve kart taklidi WSL'deki Ubuntu'da yapılır.
-Modelin özeti ve bütün ölçümler (FINAL_MODEL.md, SONUCLAR.md) sonraki güncellemede; el kırpmasının
+Modelin özeti: [../FINAL_MODEL.md](../FINAL_MODEL.md); bütün ölçümler: [SONUCLAR.md](SONUCLAR.md); el kırpmasının
 modele alınması: [kirpma_deneyi.md](kirpma_deneyi.md).
 
 ## Hızlı test: model hazır
@@ -101,7 +101,7 @@ Merdiven 60 dönemle koşar. Son modelin dönem sayısıyla v2 hattı ve v3 kar�
 
 ## D. Eğitim
 
-1. `python egit.py ozellik` → `zaman_modeli.pt`: son model S4, havuzun tamamıyla, 200 dönem (AUTSL val'de
+1. `python egit.py ozellik` → `zaman_modeli.pt`: son model S5 (S4 + uzaklık/hız/çerçeve çoğaltması, `cogaltma.py`), havuzun tamamıyla, 200 dönem (AUTSL val'de
    seçildi), 3 tohum (tek çekirdekte toplam ~40 dk). Ekrana her tohumun ve topluluğun ayrılmış test doğruluğu yazılır.
 2. `python disari_aktar.py` → `onnx/zaman.onnx` (girişleri `iskelet` ve `el`; 3 modelin logit ortalaması tek bir
    son katmanda), `siniflar.txt`. "(tamam)" görmelisin.
@@ -138,7 +138,7 @@ Her video için tahmin; sonunda doğruluk, kare başına süreler (ölçekleme, 
 modeli), işlenen FPS. `--a53-kirpma` el kırpmasını v2'deki gibi A53'te yapar (hız karşılaştırması), `--arm`
 ölçeklemeyi A53'te, `--cpu` modelleri A53'te çalıştırır. VPAC kullanılamazsa uyarı verip A53'e geçer.
 `--yok-kayma K` (`test_et.py`'de de var): "işaret yok" logit'inden K çıkarılır; K büyüdükçe kelimeler daha az
-kaçırılır, başka hareketler daha sık kelime sanılır (etkisi: ../README.md).
+kaçırılır, başka hareketler daha sık kelime sanılır ([SONUCLAR.md](SONUCLAR.md), bölüm 3).
 
 ## Ne değişince neyi yeniden çalıştırırsın
 

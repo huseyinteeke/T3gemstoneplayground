@@ -87,7 +87,7 @@ geriden gelir.
 
 Karta saniyede 15 kare, 640 piksel genişlikte gider (model görüntünün uzun kenarını zaten 512'ye küçültür); ekranda
 kameranın tam çözünürlüğü görünür. Kartın durum satırındaki "akış gecikmesi" büyüyorsa görüntü ağda birikiyor demektir.
-Ayarlar: kelimeler sık kaçırılıyorsa kartta `--yok-kayma 1`; yanlış kelime çok çıkıyorsa `--esik 0.7`. Çizimli kayıt
+Ekranda turuncu **ÇOK YAKIN / ÇOK UZAK** uyarısı çıkarsa kameraya göre yerini değiştir: model baştan bele görünen, dirseklerin ve ellerin kadrajda olduğu çerçevede en iyi çalışır (aşağıda "Uzaklık, hız ve çerçeve"). Ayarlar: kelimeler sık kaçırılıyorsa kartta `--yok-kayma 1`; yanlış kelime çok çıkıyorsa `--yok-kayma -0.5` ya da `--esik 0.7`. Çizimli kayıt
 için `izle.py ... --kaydet izleme.mp4`. Karta takılı
 USB kamerayla (çizim olmadan): `sudo python3 canli.py /dev/video0`.
 
@@ -117,17 +117,44 @@ Her videonun sonunda kartın kararı (DOGRU / YANLIS) 1,5 sn ekranda kalır.
 
 ## Şimdiki sonuçlar (AUTSL test: eğitimde olmayan 6 işaretçi)
 
-Son model: 3 modelin topluluğu, 200 dönem (dönem sayısı AUTSL val'de seçildi).
+Son model (S5, uzaklık/hız/çerçeve çoğaltmalı): 3 modelin topluluğu, 200 dönem. Parantezde önceki model (S4).
 
 | `--yok-kayma` | Doğru kelime (323 klip) | Kelimeye "işaret yok" deme | Başka işarete kelime deme (300 klip) |
 |:---:|:---:|:---:|:---:|
-| 0 (varsayılan) | 0,889 | %9,6 | %14,7 |
-| 1 | 0,935 | %5,0 | %22,3 |
-| 2 | 0,972 | %1,2 | %37,0 |
+| 0 (varsayılan) | 0,963 (0,889) | %2,8 (%9,6) | %17,7 (%14,7) |
+| 1 | 0,981 (0,935) | %0,9 (%5,0) | %27,7 (%22,3) |
+| 2 | 0,991 (0,972) | %0,0 (%1,2) | %40,3 (%37,0) |
 
-Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 50/50 aynı karar verdi.
+S5 her ayarda S4'ten iyidir: `--yok-kayma -0.5` ile doğru kelime 0,935, başka işarete kelime deme %14,0 (ikisi de
+S4'ün varsayılanından iyi).
 
-**Kartta ölçüm (T3 Gemstone O1, 8 Aralık 2026).** AUTSL testinden 80 etiketli klip (kelime başına 3 + 20 işaret
+Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 49/50 kalibrasyon penceresinde ve aşağıdaki 640 dayanıklılık penceresinin hepsinde aynı karar verdi.
+
+### Uzaklık, hız ve çerçeve
+
+Zaman modeli eğitimde çoğaltılır (`cogaltma.py`, deney S5): rastgele kamera penceresi (yakın çekimden tam boya;
+dışarıda kalan noktalar ve eller iskelet ve el modelinin kenarda yaptığı gibi kaybolur), 0,55-1,8 kat hız ve
+uzaktaki kişi gibi el kaybı ve nokta titremesi. Ölçüm: AUTSL testinden 80 klibin (60 kelime + 20 işaret olmayan,
+eğitimde olmayan işaretçiler) kamera sürümleri, canlı akışla aynı sıkıştırmayla, gerçek iskelet ve el modellerinden
+geçirilerek (PC, float; kartın taklidi zaman modelinde 640/640 aynı karar):
+
+| Sürüm | Önceki model (S4): kelime · işaret yok | Son model (S5): kelime · işaret yok |
+|---|:---:|:---:|
+| Orijinal | 55/60 · 19/20 | 58/60 · 18/20 |
+| Baştan bele çerçeve (dizüstü, uzakça) | 52/60 · 17/20 | 58/60 · 18/20 |
+| Yakın çekim (baş ve omuzlar; dirsekler dışarıda) | 3/60 · 20/20 | 54/60 · 15/20 |
+| Uzak (kişi yarı boyda) | 43/60 · 19/20 | 47/60 · 19/20 |
+| 1,5 kat hızlı işaret | 46/60 · 20/20 | 54/60 · 18/20 |
+| 1,5 kat yavaş | 59/60 · 19/20 | 59/60 · 18/20 |
+| 2 kat yavaş | 58/60 · 18/20 | 58/60 · 18/20 |
+
+Kalan zayıflık uzaklık: el kırpması iskelet modelinin 512 piksellik girişinden alındığı için uzaktaki elin birkaç
+düzine pikseli kalır. Elleri görmeyen çerçevede (yalnız yüz) hiçbir model işareti tanıyamaz; `izle.py` bu
+durumlarda uyarır.
+
+### Kartta ölçüm
+
+**Kartta ölçüm (T3 Gemstone O1, 8 Aralık 2026; önceki zaman modeliyle, S4).** Hız değişmez (zaman modeli C7x'te 0,22 ms); doğruluk yeni modelle kartta yeniden ölçülecek. AUTSL testinden 80 etiketli klip (kelime başına 3 + 20 işaret
 olmayan; eğitimde olmayan işaretçiler):
 
 | | Kart | PC (float) |
@@ -158,11 +185,12 @@ Kartın nicemlenmiş modelleriyle tahmin (Ubuntu/WSL, TI ortamı): [docs/BENIOKU
 | `kart_tani.py`, `canli.py`, `ortak.py`, `tanima.py` | Kartta çalışan kod (`canli.py`: kameradan canlı tanıma) |
 | `izle.py` | MacBook'ta: kamerayı karta gönderir, kartın sonuçlarını görüntünün üzerine çizer |
 | `ciz_video.py` | Bilgisayarda: `kart_tani.py --kareler` sonuçlarını test videolarının üzerine çizer (mp4) |
+| `cogaltma.py` | Eğitimde uzaklık, hız ve çerçeve çoğaltması (`egit.py --deney S5`; kartta kullanılmaz) |
 | `hiz_olc.py` | Kartta modellerin süresini parça parça ölçer (kopyalama, C7x hesabı, A53 payı); video gerekmez |
 | `onnx/` | zaman, el ve iskelet modeli (ONNX; girişler NV12). `el_kirpik.onnx`: yalnız `--a53-kirpma` için |
 | `artifacts_16/` | Kart için derlenmiş modeller (TIDL; zaman 16 bit, iskelet 8 bit, el karışık: kırpma ve çıkış katmanları 16 bit, gövde 8 bit). Zaman modelinin son katmanı A53'te çalışır |
 | `artifacts_deneme/` | Karşılaştırma için el modelinin 16 bit derlemesi (kartta 2,6 kat yavaş, aynı doğruluk) |
-| `zaman_modeli.pt`, `siniflar.txt` | Eğitilmiş zaman modeli (PyTorch, 3 tohum; ONNX'te ortalamaları), sınıf sırası |
+| `zaman_modeli.pt`, `siniflar.txt` | Eğitilmiş zaman modeli (PyTorch, deney S5, 3 tohum; ONNX'te ortalamaları), sınıf sırası |
 | `test_et.py`, `emule_et.py` | PC'de test ve kart taklidi |
 | Diğer `.py` dosyaları | Veri, özellik çıkarma, eğitim, derleme ([docs/BENIOKU.md](docs/BENIOKU.md)) |
 | `benim_testlerim/` | Test videoları buraya (git'e eklenmez, aşağıya bak) |

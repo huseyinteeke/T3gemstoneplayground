@@ -19,7 +19,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 
 import cv2
 import numpy as np
@@ -136,6 +136,57 @@ def yazilar(g, r, gecikme_ms, kart_fps, durum):
         cv2.rectangle(g, (x - int(20 * o), y - th - int(20 * o)), (x + tw + int(20 * o), y + int(20 * o)),
                       (0, 0, 0), -1)
         cv2.putText(g, metin, (x, y), yazi, 2.2 * o, (80, 255, 80), max(2, int(5 * o)), cv2.LINE_AA)
+    return g
+
+
+class Cerceve:
+    """Kameranın çerçevesini kartın sonuçlarından denetler (son ~2 sn). Model yakın çekimde (dirsekler görünmezken)
+    ve çok uzakta (el birkaç düzine piksel kalınca) zayıflar; AUTSL test videolarının yakın/uzak sürümleriyle
+    ölçülen eşikler: iyi çerçevede en az bir dirsek her karede görünür ve omuz genişliği iskelet modelinin
+    girişinde (uzun kenar 512) ~100 piksel; yakın çekimde dirsek karelerin ~%45'inde, omuz ~150 px; uzakta ~40 px."""
+
+    DIRSEK_ORAN = 0.7     # en az bir dirseğin göründüğü karelerin oranı bunun altındaysa: çok yakın
+    OMUZ_YAKIN = 135      # omuz genişliği (iskelet girişinde, px) bunun üstündeyse: çok yakın
+    OMUZ_UZAK = 60        # ... bunun altındaysa: çok uzak
+
+    def __init__(self, n=2 * GONDER_FPS):
+        self.gecmis = deque(maxlen=n)
+
+    def ekle(self, r):
+        k = r.get("iskelet")
+        if not k:
+            self.gecmis.append(None)
+            return
+        k = np.asarray(k, np.float32)
+        olcek = 512.0 / max(r["w"], r["h"])
+        omuz = (float(np.hypot(*(k[5, :2] - k[6, :2]))) * olcek if k[5, 2] >= 0.3 and k[6, 2] >= 0.3 else None)
+        self.gecmis.append((bool(k[7, 2] >= 0.3 or k[8, 2] >= 0.3), omuz))
+
+    def uyari(self):
+        if len(self.gecmis) < self.gecmis.maxlen // 2:
+            return None
+        kisi = [g for g in self.gecmis if g]
+        if len(kisi) < 0.3 * len(self.gecmis):
+            return "KISI GORUNMUYOR: kameranin karsisina gecin"
+        omuz = [g[1] for g in kisi if g[1] is not None]
+        omuz = float(np.median(omuz)) if omuz else None
+        if np.mean([g[0] for g in kisi]) < self.DIRSEK_ORAN or (omuz and omuz > self.OMUZ_YAKIN):
+            return "COK YAKIN: dirsekler ve eller gorunsun, biraz uzaklasin"
+        if omuz and omuz < self.OMUZ_UZAK:
+            return "COK UZAK: biraz yaklasin"
+        return None
+
+
+def uyari_yaz(g, metin):
+    """Ekranın üst ortasında turuncu uyarı."""
+    H, W = g.shape[:2]
+    o = W / 1280.0
+    yazi = cv2.FONT_HERSHEY_SIMPLEX
+    (tw, th), _ = cv2.getTextSize(metin, yazi, 0.9 * o, max(1, int(2 * o)))
+    x, y = (W - tw) // 2, int(240 * o)
+    cv2.rectangle(g, (x - int(14 * o), y - th - int(14 * o)), (x + tw + int(14 * o), y + int(14 * o)),
+                  (0, 140, 255), -1)
+    cv2.putText(g, metin, (x, y), yazi, 0.9 * o, (0, 0, 0), max(1, int(2 * o)), cv2.LINE_AA)
     return g
 
 
@@ -269,6 +320,7 @@ def main():
     kayit = None
     ayna = bool(a.ayna)
     gosterilen_no, ekran, son_sonuc_ani, eslesmeyen = None, None, time.monotonic(), None
+    cerceve = Cerceve()
     varislar, son_j = [], -1
     try:
         while not kamera.bitti:
@@ -279,6 +331,7 @@ def main():
             yeni = r is not None and r["i"] != gosterilen_no
             if yeni:
                 gosterilen_no = r["i"]
+                cerceve.ekle(r)
                 varislar.append(r["varis"])
                 varislar = [v for v in varislar if r["varis"] - v < 2.0]
                 eslesen = gonderici.al(r["i"])
@@ -291,6 +344,9 @@ def main():
                     kart_fps = (len(varislar) - 1) / max(1e-6, varislar[-1] - varislar[0]) if len(varislar) > 1 else 0
                     durum = f"gecikme {gecikme:.0f} ms | kartta islenen {kart_fps:.1f} FPS"
                     ekran = yazilar(ciz(goruntu, r, ayna), r, gecikme, kart_fps, durum)
+                    uyari = cerceve.uyari()
+                    if uyari:
+                        ekran = uyari_yaz(ekran, uyari)
             if ekran is None or time.monotonic() - son_sonuc_ani > 1.0:    # sonuç gelmiyor: canlı görüntü
                 kare, _, j = kamera.son
                 if j != son_j:

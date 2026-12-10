@@ -1,6 +1,6 @@
 # egit.py — zaman modelini eğitir (iskelet + el noktaları), ölçer ve kaydeder (v3: Türk İşaret Dili, AUTSL).
-# Kullanım:  python egit.py <özellik klasörü> [--deney S4] [--cv] [--tohumlar 0,1,2] [--cikti zaman_modeli.pt]
-#   --deney:    hangi ayarla eğitileceği (aşağıdaki DENEYLER; varsayılan S4 = son model)
+# Kullanım:  python egit.py <özellik klasörü> [--deney S5] [--cv] [--tohumlar 0,1,2] [--cikti zaman_modeli.pt]
+#   --deney:    hangi ayarla eğitileceği (aşağıdaki DENEYLER; varsayılan S5 = son model)
 #   --cv:       eğitim havuzunda (AUTSL train + val, 37 işaretçi) işaretçiye göre gruplu 5 katlı çapraz doğrulama
 #   --tohumlar: her tohumla bir model; son model üç modelin ortalamasıdır (topluluk: logit'lerin ortalaması,
 #               disari_aktar.py tek ONNX'e koyar; çapraz doğrulamada tek modelden ~1 puan iyi, kartta ~0,2 ms)
@@ -16,6 +16,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+import cogaltma
 import ortak
 from ortak import ISARET_YOK, KELIMELER, P
 
@@ -36,7 +37,8 @@ DENEYLER = {
     # S2k çapraz doğrulamada S2'den iyi çıktı (0,919 -> 0,932, p < 0,0001): sonraki basamaklar iki ortak katmanla
     "S3": dict(fps=15, n=32, el="q90", yok=False, katman=2),       # S2k + model içi kırpma (90°'lik adımlar)
     "S3y": dict(fps=15, n=32, el="yok", yok=False, katman=2),      # S2k, döndürmesiz kırpma (karşılaştırma)
-    "S4": dict(fps=15, n=32, el="q90", yok=True, katman=2),        # S3 + "işaret yok" sınıfı (son model)
+    "S4": dict(fps=15, n=32, el="q90", yok=True, katman=2),        # S3 + "işaret yok" sınıfı
+    "S5": dict(fps=15, n=32, el="q90", yok=True, katman=2, cogalt=True),   # S4 + uzaklık/hız/çerçeve çoğaltması
 }
 DONEM = 200
 KAYMA = 0.4              # eğitimde pencere ±0,4 s kaydırılır (v2: 7,5 FPS'te ±3 kare; kısa klipte baş da dolar)
@@ -92,6 +94,16 @@ def veri_yukle(klasor, el="q90", fps=15):
                             k640=d["k640"][sira], var=d["var"][sira]))
     with open(onbellek, "wb") as f:
         pickle.dump(klipler, f)
+    return klipler
+
+
+def kutu_ekle(klasor, klipler):
+    """Çerçeve çoğaltması için kişi kutusu (iskelet girişinin pikselinde) ve yalnız eğitimde kullanılır."""
+    for k in klipler:
+        d = np.load(os.path.join(klasor, k["dosya"]))
+        sira = kare_sirasi(len(d["var"]), 15 if len(k["var"]) == len(d["var"]) else 7.5)
+        olcek = ortak.ICERIK / max(int(d["boyut"][0]), int(d["boyut"][1]))
+        k["kutu640"] = (d["kutu"][sira] * olcek).astype(np.float32)
     return klipler
 
 
@@ -172,6 +184,9 @@ def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, izle=None):
         model.train()
         ornekler = []                       # (iskelet [P,n,1], el [E,n,1], etiket)
         for k in hedef:
+            if ayar.get("cogalt"):
+                ornekler.append(cogaltma.ornek(k, rng, n, kayma) + (k["etiket"],))
+                continue
             T = len(k["iskelet"])
             b = ortak.orta_baslangic(T, n) + int(rng.integers(-kayma, kayma + 1))
             ornekler.append(pencere(k, b, n) + (k["etiket"],))
@@ -187,6 +202,9 @@ def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, izle=None):
                 ornekler.append((pw[0].T[:, :, None].copy(), pw[1].T[:, :, None].copy(), yok_etiket))
                 continue
             k = olumsuz[int(rng.integers(len(olumsuz)))]
+            if ayar.get("cogalt"):
+                ornekler.append(cogaltma.ornek(k, rng, n, kayma) + (yok_etiket,))
+                continue
             T = len(k["iskelet"])
             b = ortak.orta_baslangic(T, n) + int(rng.integers(-kayma, kayma + 1))
             ornekler.append(pencere(k, b, n) + (yok_etiket,))
@@ -307,7 +325,7 @@ def karisiklik(gercek, tahmin_, K):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("klasor")
-    ap.add_argument("--deney", default="S4", choices=sorted(DENEYLER))
+    ap.add_argument("--deney", default="S5", choices=sorted(DENEYLER))
     ap.add_argument("--cv", action="store_true")
     ap.add_argument("--tohumlar", default="0,1,2", help="virgülle; tek model için 0")
     ap.add_argument("--donem", type=int, default=DONEM)
@@ -316,6 +334,8 @@ def main():
     torch.set_num_threads(1)        # küçük model: tek iş parçacığı en hızlısı
     ayar = DENEYLER[a.deney]
     havuz, test = havuz_ve_test(a.klasor, ayar)
+    if ayar.get("cogalt"):
+        kutu_ekle(a.klasor, havuz)
     print(f"{a.deney} {ayar}: eğitim havuzu {len(havuz)} klip ({len({k['isaretci'] for k in havuz})} işaretçi), "
           f"ayrılmış test {len(test)} klip ({len({k['isaretci'] for k in test})} işaretçi)")
     if a.cv:
