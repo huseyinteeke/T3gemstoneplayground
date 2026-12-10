@@ -1,0 +1,62 @@
+# Zaman modelinin iyileştirilmesi (10 Aralık 2026)
+
+Hedef: 0,95 doğruluk. Başlangıç S5 (AUTSL test genel 0,887). Sonuç S6b + kesilmiş kadraj: tam kadraj 0,953,
+kart gibi kesilmiş kadraj 0,951.
+
+## Araştırma
+
+- Kaggle GISLR (Google, izole işaret, nokta tabanlı) üst sıralar: 1D evrişim yığınları + yoğun veri çoğaltma
+  (yeniden örnekleme / hız, yatay çevirme, afin, zaman ve kanal maskesi, mixup), topluluk.
+- AUTSL'de nokta tabanlı en iyi yöntemler (SL-GCN, SPOTER) daha büyük ve uzun zaman alıcı alanlı modeller.
+- TIDL (AM67A): 3x1 evrişim, BatchNorm, ReLU, genişlemeli evrişim C7x'te; Softmax/LayerNorm/MatMul (dikkat)
+  kısıtlı. Bu yüzden dikkat yerine genişlemeli evrişim seçildi.
+- Eski modelin zayıflığı: iki ortak katman, alıcı alan ~7 kare, sonra zaman ortalaması: hareketin sırası
+  neredeyse görülmüyordu.
+
+## Gruplu çapraz doğrulama (37 işaretçi, 5 kat, 2 tohum, 60 dönem)
+
+| Deney | Değişiklik (S5 üzerine) | CV |
+|---|---|:---:|
+| S5 | — | 0,855 |
+| S6h | hız çoğaltması (0,75-1,33) | 0,861 |
+| S6y | ayna (sol/sağ, solak işaretçi) | 0,886 |
+| S6f | afin (ölçek, dönme, kayma) | 0,870 |
+| S6d | el düşürme (kartta el kaybı) | 0,850 |
+| S6x | zaman maskesi | 0,851 |
+| S6u | mixup | 0,857 |
+| S6c | hız + ayna + afin + el düşürme | 0,902 |
+| S6m | dört evrişim, genişleme 1-2-4-4 | 0,862 |
+| S6mg | S6m, gizli 192, dallar 48 | 0,878 |
+| S6gc | S6mg + bütün çoğaltmalar | 0,909 |
+| S6gcu | S6gc + mixup | 0,913 |
+| **S6b** | gizli 256, dallar 64, bırakma 0,4, bütün çoğaltmalar + mixup | **0,918** |
+
+Tek başına en etkili: ayna. Çoğaltmalar birlikte ve büyük model birbirini tamamlıyor.
+
+## Kart kadrajı (kesilmiş klipler)
+
+Kartın kamerası yakın: dirsekler, bazen eller kadraj dışında. AUTSL klipleri `ozellik_cikar.py --kirp` ile
+klibe özgü yakınlıkla (yüksekliğin %60-85'i, üstten, ortadan ±%5) kesilip özellikleri yeniden çıkarıldı
+(`ozellik_kirpik/`, git dışı). Kesilmiş test kartın vekilidir.
+
+| Model | Tam kadraj genel | Kesilmiş kadraj genel |
+|---|:---:|:---:|
+| S5 | 0,887 | 0,594 |
+| S6gc | 0,918 | 0,615 |
+| S6b | 0,915 | 0,599 |
+| S6gc + kesilmiş klipler | 0,948 | 0,941 |
+| **S6b + kesilmiş klipler (son model)** | **0,953** | **0,951** |
+
+Son model ayrıntı (tam / kesilmiş): 19 kelime 0,971 / 0,977; işaret olmayana "işaret yok" 0,908 / 0,883.
+
+## Yeniden üretme
+
+```bash
+python ozellik_cikar.py autsl ozellik_kirpik --turler avuct --gpu --kirp [--parca i/4]
+python egit.py ozellik --deney S6b --ek ozellik_kirpik --cihaz cuda
+python disari_aktar.py && python kalibrasyon_hazirla.py autsl ozellik --yalniz-zaman
+source ~/ti_ortam.sh && python3 derle.py artifacts_16 16 zaman    # 42/43 düğüm C7x, 0,89 ms; 29 04 25 20
+```
+
+Not: model seçimi (S6b ile S6gc) ayrılmış teste de bakılarak yapıldı; CV de aynı sırayı veriyor.
+Açık: gerçek kart kamerasıyla ölçüm; kesme oranının kartın kadrajına uyup uymadığı.

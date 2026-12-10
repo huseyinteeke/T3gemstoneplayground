@@ -18,6 +18,7 @@
 #       el_<tür>_kutu [T, 2, 4]: "avuc"/"avuct" türlerinin kırpması (el yoksa NaN); avuc_sayi [T]: avuç tespiti sayısı
 #     "işaret yok" kliplerinde "a53" ve "yok" hesaplanmaz (karşılaştırmalar 20 kelimenin klipleriyle yapılır)
 #   --turler q90,avuc,avuct: yalnız bu türler (varsayılan hepsi)
+#   --kirp: kartın yakın kamerası gibi kesilmiş kadraj (kart_kadraji; klibe özgü yakınlık 0,60-0,85), kadraj [4] kaydedilir
 #   --gpu: iskelet ve avuç modelleri CUDA'da (onnxruntime-gpu; TF32 kapalı: CPU ile fark < 0,001 px), ~6 kat hızlı
 # Kartla aynı: iskelet girişi uzun kenarı 512'ye ölçeklenmiş görüntü (AUTSL'de ölçekleme yok), 640x640 tuvalde.
 # El kırpması iskelet girişinden alınır; model içi kırpmanın numpy karşılığı (ortak.el_kirp_model_ici) kullanılır
@@ -108,8 +109,24 @@ def iskelet_ve_el(kareler, poz, el, turler=TURLER, avuc=None):
     return d
 
 
+def kart_kadraji(kareler, klip):
+    """--kirp: kartın yakın kamerası gibi kadraj. Klibe özgü (adından tohumlu) yakınlık f ∈ [0,60, 0,85]: üstten
+    başlayan f·H yükseklik ve ortadan (±%5 kayma) f·W genişlik; kişi büyür, dirsekler ve bazen eller kadraj dışında
+    kalır. Bütün kareler aynı kadrajla. Dönüş: kesilmiş kareler, (x0, y0, w, h)."""
+    import zlib
+    rng = np.random.default_rng(zlib.crc32(klip.encode()))
+    f = rng.uniform(0.60, 0.85)
+    gh, gw = kareler[0][0].shape
+    h, w = int(gh * f) // 4 * 4, int(gw * f) // 4 * 4
+    y0 = int(rng.uniform(0, 0.05) * gh) // 2 * 2
+    x0 = int(np.clip((gw - w) / 2 + rng.uniform(-0.05, 0.05) * gw, 0, gw - w)) // 2 * 2
+    return [(y[y0:y0 + h, x0:x0 + w], u[y0 // 2:(y0 + h) // 2, x0 // 2:(x0 + w) // 2],
+             v[y0 // 2:(y0 + h) // 2, x0 // 2:(x0 + w) // 2]) for y, u, v in kareler], (x0, y0, w, h)
+
+
 def main():
     veri, cikti = sys.argv[1], sys.argv[2]
+    kirp = "--kirp" in sys.argv
     parca, adet = 0, 1
     if "--parca" in sys.argv:
         parca, adet = map(int, sys.argv[sys.argv.index("--parca") + 1].split("/"))
@@ -141,10 +158,15 @@ def main():
             continue
         yol = os.path.join(veri, s["bolum"], s["klip"] + "_color.mp4")
         kareler, fps = ortak.yuv_kareleri(yol, ortak.OZELLIK_FPS)
+        kadraj = None
+        if kirp:
+            kareler, kadraj = kart_kadraji(kareler, s["klip"])
         gh, gw = kareler[0][0].shape
         etiket = dict(fps=fps, boyut=np.array([gw, gh]), bolum=s["bolum"], klip=s["klip"], etiket=s["etiket"],
                       autsl_sinif=int(s["autsl_sinif"]), autsl_ad=s["autsl_ad"], olumsuz_grup=s["olumsuz_grup"],
                       isaretci=ortak.isaretci_adi(s["klip"]))
+        if kadraj:
+            etiket["kadraj"] = np.array(kadraj)
         turler = secilen if s["etiket"] != ortak.ISARET_YOK else \
             tuple(t for t in secilen if t not in ("a53", "yok"))        # karşılaştırmalar yalnız 20 kelimede
         np.savez_compressed(hedef + ".part.npz", **iskelet_ve_el(kareler, poz, el, turler, avuc), **etiket)

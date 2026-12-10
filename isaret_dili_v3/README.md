@@ -123,22 +123,25 @@ Her videonun sonunda kartın kararı (DOGRU / YANLIS) 1,5 sn ekranda kalır.
 
 ## Şimdiki sonuçlar (AUTSL test: eğitimde olmayan 6 işaretçi)
 
-Son model (S5, 10 Aralık 2026): 3 modelin topluluğu, 200 dönem; el kırpması avuç bulucu + takip. Veri: v2'nin
-AUTSL klipleri (19 kelime: 3021 klip; "işaret yok": 40 başka işaretten 640 klip). Aynı test setinde (306 kelime +
+Son model (S6b, 10 Aralık 2026 akşamı): 3 modelin topluluğu, 200 dönem; el kırpması avuç bulucu + takip. Veri: v2'nin
+AUTSL klipleri (19 kelime: 3021 klip; "işaret yok": 40 başka işaretten 640 klip), her klip iki kez: tam kadraj ve
+kartın yakın kamerası gibi kesilmiş kadraj (`ozellik_cikar.py --kirp`: üstten ve ortadan, yüksekliğin %60-85'i;
+dirsekler, bazen eller kadraj dışında). Ayrıntı: [docs/IYILESTIRME.md](docs/IYILESTIRME.md). Aynı test (306 kelime +
 120 işaret olmayan klip), PC, float:
 
-| Model | 19 kelime | Kelimeye "işaret yok" deme | İşaret olmayana "işaret yok" | Genel |
-|---|:---:|:---:|:---:|:---:|
-| **S5 (bu model)** | **0,925** | %4,2 | **0,792** | **0,887** |
-| S4: aynı veri, eski (iskelet) el kırpması | 0,954 | %3,6 | 0,692 | 0,880 |
-| Önceki v3 modeli (21 sınıf; hastane çıkışı atılarak) | 0,882 | %10,1 | 0,775 | 0,852 |
+| Model | Test kadrajı | 19 kelime | Kelimeye "işaret yok" deme | İşaret olmayana "işaret yok" | Genel |
+|---|---|:---:|:---:|:---:|:---:|
+| **S6b (bu model)** | tam | **0,971** | %1,0 | **0,908** | **0,953** |
+| **S6b (bu model)** | kesilmiş (kart gibi) | **0,977** | | **0,883** | **0,951** |
+| S5 (sabahki model) | tam | 0,925 | %4,2 | 0,792 | 0,887 |
+| S5 (sabahki model) | kesilmiş | 0,631 | %1,0 | 0,500 | 0,594 |
+| Önceki v3 modeli (21 sınıf; hastane çıkışı atılarak) | tam | 0,882 | %10,1 | 0,775 | 0,852 |
 
-Eğitim havuzunda işaretçiye göre gruplu 5 katlı çapraz doğrulama (2 tohum, 60 dönem): S4 0,851, S5 0,855, yalnız avuç
-0,853, "el var" eşiği 0,4: 0,850, 0,3: 0,849 (farklar tohumlar arası farktan küçük; eşik 0,5'te kaldı).
-AUTSL'de dirsekler hep kadrajda olduğu için yeni el kırpmasının asıl kazancı burada görünmez; kart gibi koşulda
-(dirsekler kadraj dışında) el bulma oranı 0,43 -> 0,72 (docs/EL_BULUCU.md).
+Kesilmiş kadrajda eski modellerin 0,6'ya düşmesi kartın yakın kamerasındaki riski gösteriyor; kesilmiş kliplerle
+eğitim bunu kapattı ve tam kadrajı da iyileştirdi. Model daha büyük (gizli 256, dört evrişim, genişleme 1-2-4-4) ve
+veri çoğaltmalı (hız, ayna, afin, el düşürme, zaman maskesi, mixup); kartta 0,89 ms (önceki 0,22 ms).
 
-Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 50/50 aynı karar verdi (olasılık farkı en çok 0,004).
+Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 50/50 aynı karar verdi (olasılık farkı en çok 0,004); TIDL 11_00_06_00, 42/43 düğüm C7x'te.
 
 **Kartta ölçüm (önceki model ve eski el kırpması, 8 Aralık 2026).** AUTSL testinden 80 etiketli klip (kelime başına 3 + 20 işaret
 olmayan; eğitimde olmayan işaretçiler):

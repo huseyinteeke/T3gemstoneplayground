@@ -26,7 +26,7 @@ os.makedirs("onnx", exist_ok=True)
 giris = "iskelet" if ayar["el"] is None else "iskelet+el"
 modeller = []
 for durum in kayit.get("durumlar", [kayit.get("durum")]):
-    m = ortak.ZamanModeli(len(siniflar), giris=giris, genisleme=ayar.get("genisleme", 1), katman=ayar.get("katman", 1))
+    m = ortak.ZamanModeli(len(siniflar), giris=giris, **ortak.model_ayari(ayar))
     m.load_state_dict(durum)
     modeller.append(m.eval())
 

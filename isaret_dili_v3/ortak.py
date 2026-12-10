@@ -545,6 +545,13 @@ def orta_baslangic(T, n=None):
 VIDEO_UZANTILARI = (".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v")
 
 
+def model_ayari(ayar):
+    """Deney ayarından ZamanModeli'nin yapı argümanları (egit.py, disari_aktar.py ve ölçüm betikleri aynısını kullanır)."""
+    return dict(genisleme=ayar.get("genisleme", 1), katman=ayar.get("katman", 1), genislemeler=ayar.get("genislemeler"),
+                gizli=ayar.get("gizli", 128), iskelet_gizli=ayar.get("dal_gizli", 32), el_gizli=ayar.get("dal_gizli", 32),
+                birakma=ayar.get("birakma", 0.3))
+
+
 def isaretci_adi(klip):
     """Klip adından işaretçi: "signer12_sample5" ve v2'nin "train_signer12_sample5" adı -> "signer12".
     (Eskiden ilk parça alınıyordu; v2 adlarında "train" çıkıyor, gruplu çapraz doğrulama bozuluyordu.)"""
@@ -629,7 +636,9 @@ if torch is not None:
         15 FPS'te 2: alıcı alan 7,5 FPS'teki modelle aynı süreyi kapsar. katman: ortak evrişim sayısı."""
 
         def __init__(self, sinif_sayisi, giris="iskelet+el", gizli=128, iskelet_gizli=32, el_gizli=32, birakma=0.3,
-                     genisleme=1, katman=1):
+                     genisleme=1, katman=1, genislemeler=None):
+            # genislemeler: ortak evrişimlerin her birinin zaman genişlemesi (verilirse katman = uzunluğu); dolgu
+            # olmadığı için her katman pencereyi 2·genişleme kare kısaltır (32 karede toplam en çok ~28)
             super().__init__()
             self.giris = giris
             self.iskelet_dali = _zaman_dali(P, iskelet_gizli, genisleme)
@@ -638,8 +647,9 @@ if torch is not None:
                 self.el_dali = _zaman_dali(E, el_gizli, genisleme)
                 dal += el_gizli
             katmanlar = []
-            for i in range(katman):
-                katmanlar += [nn.Conv2d(dal if i == 0 else gizli, gizli, kernel_size=(3, 1), dilation=(genisleme, 1),
+            genislemeler = list(genislemeler) if genislemeler else [genisleme] * katman
+            for i, g in enumerate(genislemeler):
+                katmanlar += [nn.Conv2d(dal if i == 0 else gizli, gizli, kernel_size=(3, 1), dilation=(g, 1),
                                         bias=False), nn.BatchNorm2d(gizli), nn.ReLU()]
             self.ortak = nn.Sequential(*katmanlar, nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Dropout(birakma),
                                        nn.Linear(gizli, sinif_sayisi))

@@ -1,6 +1,9 @@
 # egit.py — zaman modelini eğitir (iskelet + el noktaları), ölçer ve kaydeder (v3: Türk İşaret Dili, AUTSL).
-# Kullanım:  python egit.py <özellik klasörü> [--deney S4] [--cv] [--tohumlar 0,1,2] [--cikti zaman_modeli.pt]
-#   --deney:    hangi ayarla eğitileceği (aşağıdaki DENEYLER; varsayılan S4 = son model)
+# Kullanım:  python egit.py <özellik klasörü> [--deney S6b] [--ek ozellik_kirpik] [--cv] [--tohumlar 0,1,2]
+#                           [--cihaz cuda] [--cikti zaman_modeli.pt]
+#   Son model (10 Aralık 2026): python egit.py ozellik --deney S6b --ek ozellik_kirpik --cihaz cuda
+#   --deney:    hangi ayarla eğitileceği (aşağıdaki DENEYLER; varsayılan S6b = son model)
+#   --ek:       kart kadrajıyla kesilmiş kliplerin özellikleri (ozellik_cikar.py --kirp): havuza katılır
 #   --cv:       eğitim havuzunda (AUTSL train + val, 37 işaretçi) işaretçiye göre gruplu 5 katlı çapraz doğrulama
 #   --tohumlar: her tohumla bir model; son model üç modelin ortalamasıdır (topluluk: logit'lerin ortalaması,
 #               disari_aktar.py tek ONNX'e koyar; çapraz doğrulamada tek modelden ~1 puan iyi, kartta ~0,2 ms)
@@ -20,6 +23,7 @@ import ortak
 from ortak import ISARET_YOK, KELIMELER, P
 
 KELIME20 = KELIMELER[:-1]
+CIHAZ = "cpu"            # --cihaz cuda: eğitim ve tahmin GPU'da (çok deney aynı anda çalışırken boş çekirdekler için)
 
 # Deney merdiveni: her basamak bir kararın etkisini ölçer (karsilastir.py).
 #   fps:   zaman modelinin kare hızı (7,5 = v2; 15 = v3), n: pencere (kare); ikisi de ≈ 2,1 s
@@ -45,6 +49,27 @@ DENEYLER = {
     # "el var" eşiği (ortak.EL_VAR_ESIK, 0,5): düşürülünce el modelinin emin olmadığı eller de özelliğe girer
     "S5e4": dict(fps=15, n=32, el="avuct", yok=True, katman=2, el_var_esik=0.4),
     "S5e3": dict(fps=15, n=32, el="avuct", yok=True, katman=2, el_var_esik=0.3),
+    # S6: iyileştirme deneyleri (S5 üzerine; tek değişiklik ya da birleşimler). Gruplu CV (2 tohum, 60 dönem):
+    # S5 0,855; S6h 0,861; S6y 0,886; S6f 0,870; S6d 0,850; S6x 0,851; S6u 0,857; S6c 0,902; S6cx 0,902; S6a 0,901;
+    # S6m 0,862; S6mg 0,878; S6mc 0,899; S6gc 0,909; S6gcu 0,913; S6b 0,918 (son model, --ek ozellik_kirpik ile)
+    "S6h": dict(fps=15, n=32, el="avuct", yok=True, katman=2, cogalt="hiz"),
+    "S6y": dict(fps=15, n=32, el="avuct", yok=True, katman=2, cogalt="ayna"),
+    "S6f": dict(fps=15, n=32, el="avuct", yok=True, katman=2, cogalt="afin"),
+    "S6d": dict(fps=15, n=32, el="avuct", yok=True, katman=2, cogalt="eldus"),
+    "S6c": dict(fps=15, n=32, el="avuct", yok=True, katman=2, cogalt="hiz,ayna,afin,eldus"),
+    "S6m": dict(fps=15, n=32, el="avuct", yok=True, genislemeler=[1, 2, 4, 4]),
+    "S6mg": dict(fps=15, n=32, el="avuct", yok=True, genislemeler=[1, 2, 4, 4], gizli=192, dal_gizli=48),
+    "S6mc": dict(fps=15, n=32, el="avuct", yok=True, genislemeler=[1, 2, 4, 4], cogalt="hiz,ayna,afin,eldus"),
+    "S6x": dict(fps=15, n=32, el="avuct", yok=True, katman=2, cogalt="maske"),
+    "S6u": dict(fps=15, n=32, el="avuct", yok=True, katman=2, mixup=0.5),
+    "S6cx": dict(fps=15, n=32, el="avuct", yok=True, katman=2, cogalt="hiz,ayna,afin,eldus,maske", mixup=0.5),
+    "S6gc": dict(fps=15, n=32, el="avuct", yok=True, genislemeler=[1, 2, 4, 4], gizli=192, dal_gizli=48,
+                 cogalt="hiz,ayna,afin,eldus,maske"),
+    "S6gcu": dict(fps=15, n=32, el="avuct", yok=True, genislemeler=[1, 2, 4, 4], gizli=192, dal_gizli=48,
+                  cogalt="hiz,ayna,afin,eldus,maske", mixup=0.5),
+    "S6b": dict(fps=15, n=32, el="avuct", yok=True, genislemeler=[1, 2, 4, 4], gizli=256, dal_gizli=64, birakma=0.4,
+                cogalt="hiz,ayna,afin,eldus,maske", mixup=0.5),
+    "S6a": dict(fps=15, n=32, el="avuct", yok=True, katman=2, cogalt="hiz,ayna,afin,eldus", eniyilestirici="adamw"),
 }
 DONEM = 200
 KAYMA = 0.4              # eğitimde pencere ±0,4 s kaydırılır (v2: 7,5 FPS'te ±3 kare; kısa klipte baş da dolar)
@@ -154,12 +179,75 @@ def pencere(k, baslangic, n):
     return ortak.pencere_al(k["iskelet"], baslangic, n), ortak.pencere_al(k["el"], baslangic, n)
 
 
+# ---- Veri çoğaltma (ayar["cogalt"]: virgülle "hiz,ayna,afin,eldus"; Kaggle GISLR çözümlerindeki türden) ----
+EL_X = np.arange(0, 2 * 20, 2)            # tek elin özelliğinde x'lerin yeri (y'ler +1, son eleman "el var")
+
+
+def hizli_pencere(k, b, n, rng, aralik=(0.75, 1.33)):
+    """Hız çoğaltması: pencere merkezinin çevresinden s hızıyla n kare (s>1: işaret daha hızlı)."""
+    T = len(k["iskelet"])
+    s = float(np.exp(rng.uniform(np.log(aralik[0]), np.log(aralik[1]))))
+    orta = b + (n - 1) / 2
+    sira = np.clip(np.round(orta + (np.arange(n) - (n - 1) / 2) * s), 0, T - 1).astype(int)
+    return k["iskelet"][sira].T[:, :, None].copy(), k["el"][sira].T[:, :, None].copy()
+
+
+def ayna(xi, xe):
+    """Yatay çevirme (solak işaretçi): iskelette x işaret değiştirir, sol/sağ yer değiştirir; ellerde iki el yer
+    değiştirir ve x'ler işaret değiştirir (özellik önkol yönünde: yansımada açılar da ters döner)."""
+    xi = ortak.iskelet_ayna(xi[:, :, 0].T).T[:, :, None].copy()
+    sol, sag = xe[:ortak.EL_OZ].copy(), xe[ortak.EL_OZ:].copy()
+    for el in (sol, sag):
+        el[EL_X] *= -1
+    return xi, np.concatenate([sag, sol])
+
+
+def afin(xi, xe, rng):
+    """İskelete ölçek (±%15), dönme (±10°) ve kayma (±0,1 omuz genişliği); ellere ölçek (±%10) ve dönme (±10°).
+    Görünmeyen noktalar (sıfır) sıfır kalır."""
+    xi, xe = xi.copy(), xe.copy()
+    s = rng.uniform(0.85, 1.15); a = np.deg2rad(rng.uniform(-10, 10)); t = rng.uniform(-0.1, 0.1, 2)
+    x, y = xi[0:3 * ortak.NOKTA:3], xi[1:3 * ortak.NOKTA:3]
+    m = xi[2:3 * ortak.NOKTA:3] >= 0.2
+    c, si = np.cos(a), np.sin(a)
+    xi[0:3 * ortak.NOKTA:3] = np.where(m, s * (c * x - si * y) + t[0], 0)
+    xi[1:3 * ortak.NOKTA:3] = np.where(m, s * (si * x + c * y) + t[1], 0)
+    for o in (0, ortak.EL_OZ):
+        if not xe[o + ortak.EL_OZ - 1].any():
+            continue
+        s = rng.uniform(0.9, 1.1); a = np.deg2rad(rng.uniform(-10, 10)); c, si = np.cos(a), np.sin(a)
+        x, y = xe[o + EL_X].copy(), xe[o + EL_X + 1].copy()
+        var = xe[o + ortak.EL_OZ - 1] > 0
+        xe[o + EL_X] = np.where(var, s * (c * x - si * y), 0)
+        xe[o + EL_X + 1] = np.where(var, s * (si * x + c * y), 0)
+    return xi, xe
+
+
+def zaman_maskesi(xi, xe, rng):
+    """Zaman maskesi: rastgele 2-6 karelik bir aralık sıfırlanır (kişi kısa süre bulunamamış gibi)."""
+    xi, xe = xi.copy(), xe.copy()
+    n = xi.shape[1]
+    u = int(rng.integers(2, 7)); b = int(rng.integers(0, n - u))
+    xi[:, b:b + u] = 0
+    xe[:, b:b + u] = 0
+    return xi, xe
+
+
+def el_dusur(xe, rng):
+    """Kartta el bazı karelerde bulunamaz: bir elin rastgele bir kare aralığı (2-12 kare) sıfırlanır."""
+    xe = xe.copy()
+    n = xe.shape[1]
+    o = int(rng.integers(2)) * ortak.EL_OZ
+    u = int(rng.integers(2, 13)); b = int(rng.integers(0, max(1, n - u)))
+    xe[o:o + ortak.EL_OZ, b:b + u] = 0
+    return xe
+
+
 # ---- Eğitim ----
 
 def model_kur(ayar):
     return ortak.ZamanModeli(len(KELIMELER) if ayar["yok"] else len(KELIME20),
-                             giris="iskelet" if ayar["el"] is None else "iskelet+el",
-                             genisleme=ayar.get("genisleme", 1), katman=ayar.get("katman", 1))
+                             giris="iskelet" if ayar["el"] is None else "iskelet+el", **ortak.model_ayari(ayar))
 
 
 def girdi(model, xi, xe):
@@ -173,16 +261,20 @@ def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, izle=None):
     rng = np.random.default_rng(tohum)
     n, fps = ayar["n"], ayar["fps"]
     kayma = int(round(KAYMA * fps))
-    model = model_kur(ayar)
+    model = model_kur(ayar).to(CIHAZ)
     hedef = [k for k in klipler if k["kelime"] != ISARET_YOK]
     olumsuz = [k for k in klipler if k["kelime"] == ISARET_YOK] if ayar["yok"] else []
     durgun_kaynak = hedef + olumsuz
     yok_oran = ayar.get("yok_oran", YOK_ORAN)
     yok_say = int(round(len(hedef) * yok_oran / (1 - yok_oran))) if ayar["yok"] else 0
-    opt = torch.optim.SGD(model.parameters(), lr=0.01, momentum=0.9, weight_decay=1e-4)
+    if ayar.get("eniyilestirici") == "adamw":
+        opt = torch.optim.AdamW(model.parameters(), lr=ayar.get("lr", 2e-3), weight_decay=ayar.get("wd", 0.05))
+    else:
+        opt = torch.optim.SGD(model.parameters(), lr=0.01, momentum=0.9, weight_decay=1e-4)
     plan = torch.optim.lr_scheduler.CosineAnnealingLR(opt, donem)
     kayip_f = nn.CrossEntropyLoss(label_smoothing=0.1)
     yok_etiket = KELIMELER.index(ISARET_YOK)
+    cogalt = set(filter(None, ayar.get("cogalt", "").split(",")))
     gecmis = []
     for d in range(donem):
         model.train()
@@ -190,7 +282,8 @@ def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, izle=None):
         for k in hedef:
             T = len(k["iskelet"])
             b = ortak.orta_baslangic(T, n) + int(rng.integers(-kayma, kayma + 1))
-            ornekler.append(pencere(k, b, n) + (k["etiket"],))
+            pw = hizli_pencere(k, b, n, rng) if "hiz" in cogalt and rng.random() < 0.5 else pencere(k, b, n)
+            ornekler.append(pw + (k["etiket"],))
         for _ in range(yok_say):
             r = rng.random()
             if r < BOS_ORAN:
@@ -205,7 +298,19 @@ def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, izle=None):
             k = olumsuz[int(rng.integers(len(olumsuz)))]
             T = len(k["iskelet"])
             b = ortak.orta_baslangic(T, n) + int(rng.integers(-kayma, kayma + 1))
-            ornekler.append(pencere(k, b, n) + (yok_etiket,))
+            pw = hizli_pencere(k, b, n, rng) if "hiz" in cogalt and rng.random() < 0.5 else pencere(k, b, n)
+            ornekler.append(pw + (yok_etiket,))
+        if cogalt - {"hiz"}:
+            for i, (xi, xe, y) in enumerate(ornekler):
+                if "ayna" in cogalt and rng.random() < 0.5:
+                    xi, xe = ayna(xi, xe)
+                if "afin" in cogalt and rng.random() < 0.7:
+                    xi, xe = afin(xi, xe, rng)
+                if "eldus" in cogalt and rng.random() < 0.3:
+                    xe = el_dusur(xe, rng)
+                if "maske" in cogalt and rng.random() < 0.3:
+                    xi, xe = zaman_maskesi(xi, xe, rng)
+                ornekler[i] = (xi, xe, y)
         sira = rng.permutation(len(ornekler))
         toplam_kayip = 0.0
         for i in range(0, len(sira), 16):
@@ -215,7 +320,14 @@ def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, izle=None):
             xi = xi + rng.normal(0, gurultu, xi.shape).astype(np.float32) * (xi != 0)
             xe = xe + rng.normal(0, gurultu, xe.shape).astype(np.float32) * (xe != 0)
             y = torch.tensor([g[2] for g in grup])
-            kayip = kayip_f(girdi(model, torch.from_numpy(xi), torch.from_numpy(xe)), y)
+            if ayar.get("mixup") and rng.random() < ayar["mixup"]:
+                # mixup: grup kendi karışık sırasıyla harmanlanır, etiketler de aynı oranda (yumuşak hedef)
+                lam = float(rng.beta(0.4, 0.4)); j = rng.permutation(len(grup))
+                xi = lam * xi + (1 - lam) * xi[j]; xe = lam * xe + (1 - lam) * xe[j]
+                yy = torch.nn.functional.one_hot(y, model.ortak[-1].out_features).float()
+                y = lam * yy + (1 - lam) * yy[j]
+            kayip = kayip_f(girdi(model, torch.from_numpy(xi.astype(np.float32)).to(CIHAZ),
+                                  torch.from_numpy(xe.astype(np.float32)).to(CIHAZ)), y.to(CIHAZ))
             opt.zero_grad()
             kayip.backward()
             opt.step()
@@ -230,6 +342,7 @@ def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, izle=None):
                 kayit[f"{ad}_dogruluk"] = float((p.argmax(1) == g).mean())
             gecmis.append(kayit)
     model.eval()
+    model = model.cpu()
     model.gecmis = gecmis
     return model
 
@@ -323,15 +436,26 @@ def karisiklik(gercek, tahmin_, K):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("klasor")
-    ap.add_argument("--deney", default="S5", choices=sorted(DENEYLER))
+    ap.add_argument("--deney", default="S6b", choices=sorted(DENEYLER))
     ap.add_argument("--cv", action="store_true")
     ap.add_argument("--tohumlar", default="0,1,2", help="virgülle; tek model için 0")
     ap.add_argument("--donem", type=int, default=DONEM)
     ap.add_argument("--cikti", default="zaman_modeli.pt")
+    ap.add_argument("--cihaz", default="cpu", help="cpu ya da cuda")
+    ap.add_argument("--ek", default=None, help="ek özellik klasörü (ör. ozellik_kirpik: kart kadrajı): eğitim havuzuna "
+                    "katılır, ayrılmış testi ayrıca ölçülür")
     a = ap.parse_args()
+    global CIHAZ
+    CIHAZ = a.cihaz
     torch.set_num_threads(1)        # küçük model: tek iş parçacığı en hızlısı
     ayar = DENEYLER[a.deney]
     havuz, test = havuz_ve_test(a.klasor, ayar)
+    ek_test = []
+    if a.ek:
+        ek_havuz, ek_test = havuz_ve_test(a.ek, ayar)
+        for k in ek_havuz + ek_test:
+            k["ek"] = True
+        havuz = havuz + ek_havuz
     print(f"{a.deney} {ayar}: eğitim havuzu {len(havuz)} klip ({len({k['isaretci'] for k in havuz})} işaretçi), "
           f"ayrılmış test {len(test)} klip ({len({k['isaretci'] for k in test})} işaretçi)")
     if a.cv:
@@ -339,6 +463,9 @@ def main():
         g = np.array([k["etiket"] for k in havuz])
         d = (p.argmax(2) == g[None])
         print(f"çapraz doğrulama doğruluğu: {d.mean():.3f} (tohumlara göre {d.mean(1).round(3).tolist()})")
+        if a.ek:
+            e = np.array([bool(k.get("ek")) for k in havuz])
+            print(f"  normal kadraj {d[:, ~e].mean():.3f}, ek ({a.ek}) {d[:, e].mean():.3f}")
         return
     tohumlar = [int(t) for t in a.tohumlar.split(",")]
     modeller, logp = [], []
@@ -349,6 +476,12 @@ def main():
         if len(tohumlar) > 1:
             q = logp[-1].argmax(1)
             print(f"  tohum {t}: ayrılmış test doğruluğu (bütün klipler) {(q == g).mean():.3f}")
+    if ek_test:
+        ge = np.array([k["etiket"] for k in ek_test])
+        pe = np.mean([np.log(np.clip(tahmin(m, ek_test, ayar), 1e-9, 1)) for m in modeller], 0).argmax(1)
+        he = ge != KELIMELER.index(ISARET_YOK)
+        print(f"ek ayrılmış test ({a.ek}, {len(ek_test)} klip): kelime {(pe[he] == ge[he]).mean():.3f}, işaret olmayana "
+              f"'işaret yok' {(pe[~he] == ge[~he]).mean():.3f}, genel {(pe == ge).mean():.3f}")
     p = np.mean(logp, 0).argmax(1)              # topluluk: logit'lerin ortalaması (ONNX'teki gibi)
     yok = KELIMELER.index(ISARET_YOK)
     h = g != yok
