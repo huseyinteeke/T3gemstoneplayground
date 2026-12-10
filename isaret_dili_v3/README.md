@@ -15,6 +15,45 @@ kaybediyordu. Ayrıntı ve ölçümler: [docs/EL_BULUCU.md](docs/EL_BULUCU.md). 
 
 ## Kartta (T3 Gemstone O1)
 
+### Yeni modelin kart testi (canli-v3-kart, 10 Aralık 2026)
+
+Bu daldaki yenilikler: avuç bulucu (el kırpması, C7x_2) ve yeniden eğitilmiş zaman modeli (S6b, 19 kelime).
+Kartta doğrulanacaklar: (a) 8 bit avuç bulucu eli buluyor mu (derlemede PReLU uyarısı vardı; PC'deki TIDL taklidi
+bitmedi), (b) avuç bulucunun süresi ve kare hızı, (c) doğruluk (AUTSL klipleri ve gerçek kamera).
+
+```bash
+# 0) Güncelle ve kontrol et
+cd ~/t3gemstoneplayground && git fetch origin && git checkout canli-v3-kart && git pull
+cd isaret_dili_v3
+dpkg -s t3-gem-o1-edgeai | grep Version                              # 11.0 olmalı
+xxd -l 4 artifacts_16/zaman/subgraph_0_tidl_net.bin                   # 2904 2520
+xxd -l 4 artifacts_16/avuc/subgraph_0_tidl_net.bin                    # 2904 2520
+
+# 1) AUTSL etiketli klipler (8 Aralık ölçümünün kartta duran klasörü; önceki sonuç 72/80, 17,6 kare/s),
+#    yeni yol (avuç bulucu + takip, varsayılan)
+sudo python3 kart_tani.py ~/kart_testi/etiketli --sonuc cikti/sonuc_avuc.json
+
+# 2) Aynısı eski el kırpmasıyla (karşılaştırma; zaman modeli yeni yolla eğitildi, doğruluk biraz düşebilir)
+sudo python3 kart_tani.py ~/kart_testi/etiketli --el-bulucu iskelet --sonuc cikti/sonuc_iskelet.json
+
+# 3) Kendi videoların (benim_testlerim/<kelime>/...)
+sudo python3 kart_tani.py benim_testlerim --sonuc cikti/sonuc_benim.json
+
+# 4) Canlı kamera (önce kartta, sonra MacBook'ta izle.py; aşağıdaki "Canlı test" bölümü). Yüze yakın ve başın
+#    üstündeki işaretleri, kameraya yakın dur (dirsekler kadraj dışında) ve normal uzaklıkta dene.
+sudo python3 canli.py "tcp://0.0.0.0:5000?listen=1" --kayit cikti/canli.csv
+sudo python3 canli.py "tcp://0.0.0.0:5000?listen=1" --el-bulucu iskelet --kayit cikti/canli_iskelet.csv
+```
+
+**Neye bakılır:** her çalıştırmanın son satırları: `El bulma (...)` (en az bir el bulunan kare ve el başına oran),
+`Kare başına: ... (avuç X ms)` (beklenen ~5 ms), `... kare/s` (hedef ≥ 15) ve `Doğruluk`. 1. adımda el bulma
+oranı 2. adımdakinden belirgin düşükse ya da ✗ satırlarında çok "isaret_yok" varsa 8 bit avuç bulucu bozuk demektir
+(docs/EL_BULUCU.md, "Açık iş"); o zaman kartta `--el-bulucu iskelet` ile devam edilir.
+PC'de aynı klipler (float, 10 Aralık): her sınıftan 1 AUTSL test klibi 19/20, el bulunan kare %95.
+
+**Geri gönderilecekler:** 1-3. adımların son satırları ve `cikti/sonuc_*.json`; 4. adımın son satırları ve
+`cikti/canli*.csv` (yüz içeren görüntü/video gönderme ya da commit etme).
+
 Gereken: referans ortam, T3 Gemstone OS + t3-gem-o1-edgeai **11.0**. Modeller TI edgeai-tidl-tools 11_00_06_00 ile
 derlendi; kartın Edge AI SDK sürümü 11.0 değilse derlenmiş dosyalar yüklenmez
 (`dpkg -s t3-gem-o1-edgeai | grep Version` ile bakılır).

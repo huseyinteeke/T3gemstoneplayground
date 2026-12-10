@@ -1,5 +1,5 @@
 # kart_tani.py — kartta (T3 Gemstone O1, AM67A) işaret tanıma, ölçüm ve sonuc.json (v3: Türk İşaret Dili,
-# 20 kelime + "işaret yok").
+# 19 kelime + "işaret yok").
 #   Çözme       PyAV, A53, ayrı iş parçacığında (işlemeyle aynı anda; eğitimdeki çözücüyle aynı kareler, 15 FPS)
 #   Ölçekleme   Görüntünün uzun kenarı 512 olur, 640x640 gri tuvale yaslanır (iskelet modelinin girişi).
 #               512x512 videolarda (AUTSL) ölçekleme yok, yalnız kopyalama. Büyük videolar VPAC MSC'de
@@ -285,7 +285,15 @@ def main():
     islenen, t_basla = 0, time.perf_counter()
     cozucu = Cozucu(videolar)
     kare_kaydi, ek_s = [], 0.0                      # --kareler; ek_s: anlık olasılıkların süresi (FPS'e katılmaz)
+    el_var = []                                     # her işlenen karede iki elin "el var" bayrağı (el bulma oranı)
+
+    def el_topla():
+        if tanici.eller and tanici.el_ozellikleri:
+            o = np.stack(tanici.el_ozellikleri)
+            el_var.append(o[:, [ortak.EL_OZ - 1, 2 * ortak.EL_OZ - 1]] > 0)
+
     for kelime, yol in videolar:
+        el_topla()
         tanici.sifirla()
         n_kare = 0
         ciz_v, ms_v, p_v, boyut = [], [], {}, None
@@ -357,6 +365,13 @@ def main():
     s = np.array(tanici.sureler) if tanici.sureler else np.zeros((1, 5))
     cozme = float(np.mean(cozucu.cozme_ms)) if cozucu.cozme_ms else 0.0
     fps = islenen / toplam_s if toplam_s > 0 else 0.0
+    el_topla()
+    el_orani = None
+    if el_var:
+        ev = np.concatenate(el_var)
+        el_orani = (float(ev.any(1).mean()), float(ev.mean()))
+        print(f"\nEl bulma ({a.el_bulucu}): en az bir el bulunan kare %{100 * el_orani[0]:.1f}, "
+              f"el başına %{100 * el_orani[1]:.1f}")
     print(f"\n{islenen} kare işlendi, {toplam_s:.1f} s: {fps:.1f} kare/s (çözme aynı anda, dahil; videodan "
           f"{ortak.HEDEF_FPS:g} FPS'te kare seçilir)")
     el_ad = "A53 kırpma + C7x_1 el modeli" if a.a53_kirpma else "A53 ağırlıklar + C7x_1 kırpma ve el modeli"
@@ -400,6 +415,8 @@ def main():
             "kare_basina_el_ms": round(float(s[:, 1].mean()), 2),
             "kare_basina_el_a53_ms": round(float(s[:, 3].mean()), 2),
             "kare_basina_avuc_ms": round(float(s[:, 4].mean()), 2),
+            "el_bulunan_kare_orani": round(el_orani[0], 4) if el_orani else None,
+            "el_basina_bulma_orani": round(el_orani[1], 4) if el_orani else None,
             "el_bulucu": a.el_bulucu + ("" if a.takipsiz or a.el_bulucu != "avuc" else "+takip"),
             "el_kirpma": kirpma_adi,
             "kare_basina_cozme_ms": round(cozme, 2),
