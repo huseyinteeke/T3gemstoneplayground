@@ -43,10 +43,18 @@ class _Kaynak:
             self._son = (self._son[0] + 1, yuv, rgb)
 
     def son(self):
+        """(sayaç, (Y, U, V) düzlemleri, RGB ya da None). RGB None ise gerektiğinde rgb_cevir(yuv) ile üretilir."""
         if self.hata:
             raise RuntimeError(self.hata)
         with self._kilit:
             return self._son
+
+    def rgb_cevir(self, yuv):
+        """Y, U, V düzlemlerinden RGB (yalnız ekran için; tanıma Y/UV ile çalışır)."""
+        y, u, v = yuv
+        h, w = y.shape
+        i420 = np.concatenate([y.reshape(-1), np.ascontiguousarray(u).reshape(-1), np.ascontiguousarray(v).reshape(-1)])
+        return cv2.cvtColor(i420.reshape(h * 3 // 2, w), cv2.COLOR_YUV2RGB_I420)
 
     def _baslat(self, hedef):
         def sar():
@@ -263,6 +271,32 @@ class GriDunya:
         return cv2.LUT(rgb, self.lut)
 
 
+class GriDunyaUV:
+    """Beyaz dengesi doğrudan renk (U, V) düzlemlerinde: gri dünya varsayımıyla orta parlaklıktaki piksellerin
+    ortalama U ve V'si 128'e (renksiz) kaydırılır. RGB'ye çevirmeden yapılır: modelin girişi ISP'nin NV12'sinden
+    A53'te dönüşüm olmadan gelir (yalnız iki küçük düzleme bir toplama)."""
+
+    def __init__(self, her=5, en_fazla=40):
+        self.kayma = np.zeros(2, np.float32)
+        self.her, self.n, self.en_fazla = her, 0, en_fazla
+
+    def __call__(self, y, u, v):
+        if self.n % self.her == 0:
+            yk = y[::4, ::4]
+            uk, vk = u[::2, ::2].astype(np.float32), v[::2, ::2].astype(np.float32)
+            m = (yk[:uk.shape[0], :uk.shape[1]] > 40) & (yk[:uk.shape[0], :uk.shape[1]] < 220)
+            if m.sum() > 100:
+                hedef = np.clip(128 - np.array([uk[m].mean(), vk[m].mean()]), -self.en_fazla, self.en_fazla)
+                self.kayma = 0.8 * self.kayma + 0.2 * hedef
+        self.n += 1
+        du, dv = (int(round(k)) for k in self.kayma)
+        if du:
+            u = np.clip(u.astype(np.int16) + du, 0, 255).astype(np.uint8)
+        if dv:
+            v = np.clip(v.astype(np.int16) + dv, 0, 255).astype(np.uint8)
+        return u, v
+
+
 def ccm_bul(veri):
     """DCC (VISS) dosyasındaki renk matrislerinin (CCM, her renk sıcaklığı için bir tane) bayt konumları.
     Biçim: 3 satır x (3 katsayı + 1 boş) int16, ardından 3 int16 ofset; katsayılar 256 = 1,0 ve her satırın
@@ -307,8 +341,9 @@ class Imx500IspKamera(_Kaynak):
     DCC = "/opt/imaging/imx219/linear"   # IMX500 için DCC yok; IMX219'unki ödünç (renk GriDunya ile düzeltilir)
 
     def __init__(self, cikis=(640, 480), dcc="1920x1080", uv_ters=True, beyaz_dengesi=True, en_fazla_fps=40.0,
-                 birim_ccm=True):
+                 birim_ccm=True, kazanc_cevir=True, oto_poz="yazilim", poz_ust=800, renk="uv"):
         super().__init__()
+        self.kazanc_kodu = None
         import subprocess
         import gi
         gi.require_version("Gst", "1.0")
@@ -318,7 +353,11 @@ class Imx500IspKamera(_Kaynak):
         self.Gst, self.GstVideo = Gst, GstVideo
         self.cw, self.ch = cikis
         self.uv_ters = uv_ters
-        self.wb = GriDunya() if beyaz_dengesi else None
+        # renk: "uv" (ISP NV12 doğrudan modele, beyaz dengesi U/V kaydırması) ya da "rgb" (eski: NV21 -> RGB ->
+        # gri dünya kazançları -> I420; A53'te kare başına ~9 ms)
+        self.renk = renk
+        self.wb = (GriDunyaUV() if renk == "uv" else GriDunya()) if beyaz_dengesi else None
+        self.poz_ust = poz_ust
         self.min_aralik = 1.0 / en_fazla_fps
 
         def yol(ad):
@@ -348,7 +387,7 @@ class Imx500IspKamera(_Kaynak):
                f"video/x-bayer,width={self.W},height={self.H},format=rggb10 ! "
                f"tiovxisp sensor-name=SENSOR_SONY_IMX219_RPI format-msb=9 "
                f"dcc-isp-file={viss} sink_0::dcc-2a-file={D}/dcc_2a_10b_{dcc}.bin "
-               f"sink_0::device={sensor} ! video/x-raw,format=NV12 ! "
+               f"{'' if oto_poz == 'yazilim' else f'sink_0::device={sensor} '}! video/x-raw,format=NV12 ! "
                f"tiovxmultiscaler ! video/x-raw,format=NV12,width={self.cw},height={self.ch} ! "
                f"appsink name=cikis max-buffers=1 drop=true sync=false emit-signals=false")
         self.boru = Gst.parse_launch(hat)
@@ -359,6 +398,61 @@ class Imx500IspKamera(_Kaynak):
                    f"{', birim CCM' if birim_ccm else ''}{', yazılım beyaz dengesi' if self.wb else ''})")
         self.olculen_fps = 0.0
         self._baslat(self._calis)
+        if oto_poz == "yazilim":
+            threading.Thread(target=self._oto_poz, args=(sensor,), kwargs=dict(poz_ust=self.poz_ust),
+                             daemon=True).start()
+        elif kazanc_cevir:
+            threading.Thread(target=self._kazanc_cevir, args=(sensor,), daemon=True).start()
+
+    def _oto_poz(self, sensor, hedef=110.0, poz_ust=800, aralik=0.1):
+        """Yazılım otomatik pozlama: 2A sensöre hiç yazmaz (sink_0::device verilmez; IMX219'un kazanç kodu IMX500'de
+        yanlış ve her karede yazdığı için titretiyordu). ISP çıkışının parlaklığına (Y ortalaması) bakıp pozlama ve
+        IMX500 kazancını ayarlar. Pozlama poz_ust satırla (~10 ms; 30 FPS modunda satır ~12,6 us) sınırlı: el hareketinde
+        bulanıklık olmasın; daha fazlası analog kazançla (1024 / (1024 - kod), en fazla 978 ~ 22x)."""
+        fd = os.open(sensor, os.O_RDWR)
+        kazanc_ust = 1024 / (1024 - KOD_MAX)
+        toplam = 600 * 4.0                       # pozlama (satır) x kazanç, başlangıç tahmini
+        try:
+            while not self._dur.is_set():
+                time.sleep(aralik)
+                ham = getattr(self, "son_ham", None)
+                if ham is None:
+                    continue
+                y = float(ham[:ham.shape[0] * 2 // 3:4, ::4].mean())     # NV12'nin Y düzlemi, seyrek örnek
+                toplam *= float(np.clip((hedef / max(y, 1.0)) ** 0.6, 0.5, 2.0))
+                toplam = float(np.clip(toplam, 8, poz_ust * kazanc_ust))
+                poz = int(min(toplam, poz_ust))
+                kazanc = max(1.0, toplam / poz)
+                kod = int(round(min(KOD_MAX, 1024 - 1024 / kazanc)))
+                for cid, d in ((POZLAMA, poz), (KAZANC, kod)):
+                    fcntl.ioctl(fd, _io(3, 28, 8), bytearray(struct.pack('<Ii', cid, d)))     # VIDIOC_S_CTRL
+                self.kazanc_kodu = (f"Y {y:.0f}, pozlama {poz}", kod)
+        except OSError as e:
+            print(f"UYARI: yazılım otomatik pozlama durdu ({e})", flush=True)
+        finally:
+            os.close(fd)
+
+    def _kazanc_cevir(self, sensor):
+        """2A IMX219 sürücüsüyle çalışıyor ve sensöre IMX219'un kazanç kodunu yazıyor: kazanç = 256 / (256 - kod),
+        en fazla 232. IMX500'de aynı kod çok daha az kazanç demek (1024 / (1024 - kod); 224 -> 8x yerine 1,28x):
+        loş ışıkta görüntü ~6 kat karanlık kalıyordu. İkisini eşitleyen dönüşüm: IMX500 kodu = 4 x IMX219 kodu.
+        2A'nın yazdığı kodu (<= 232) yakalayıp çevrilmişini yazar; kendi yazdığımızı yeniden çevirmez."""
+        fd = os.open(sensor, os.O_RDWR)
+        yazilan = None
+        try:
+            while not self._dur.is_set():
+                b = bytearray(struct.pack('<Ii', KAZANC, 0))
+                fcntl.ioctl(fd, _io(3, 27, 8), b)                  # VIDIOC_G_CTRL
+                kod = struct.unpack('<Ii', b)[1]
+                if kod != yazilan and kod <= 232:
+                    yazilan = min(4 * kod, KOD_MAX)
+                    fcntl.ioctl(fd, _io(3, 28, 8), bytearray(struct.pack('<Ii', KAZANC, yazilan)))   # VIDIOC_S_CTRL
+                    self.kazanc_kodu = (kod, yazilan)
+                time.sleep(0.02)
+        except OSError as e:
+            print(f"UYARI: kazanç çevirici durdu ({e}); görüntü loş ışıkta karanlık kalabilir", flush=True)
+        finally:
+            os.close(fd)
 
     def _nv12(self, ornek):
         Gst, GstVideo = self.Gst, self.GstVideo
@@ -394,10 +488,23 @@ class Imx500IspKamera(_Kaynak):
                 son = time.time()
                 nv12, w, h = self._nv12(ornek)
                 self.son_ham = nv12                      # renk ayarı için: işlenmemiş ISP + MSC çıkışı (NV12)
-                rgb = cv2.cvtColor(nv12, cv2.COLOR_YUV2RGB_NV21 if self.uv_ters else cv2.COLOR_YUV2RGB_NV12)
+                # A53'te piksel dönüşümü yok: ISP'nin NV12'si doğrudan modele (Y ve UV düzlemleri, görünüm olarak).
+                # MSC çıkışı NV21 (V, U sırası): uv_ters ile U ve V yer değiştirir.
+                if self.renk == "rgb":
+                    rgb = cv2.cvtColor(nv12, cv2.COLOR_YUV2RGB_NV21 if self.uv_ters else cv2.COLOR_YUV2RGB_NV12)
+                    if self.wb is not None:
+                        rgb = self.wb(rgb)
+                    self._yayinla(rgb)
+                    n += 1
+                    self.olculen_fps = n / max(time.time() - bas, 1e-6)
+                    continue
+                y = nv12[:h]
+                uv = nv12[h:].reshape(h // 2, w // 2, 2)
+                u, v = (uv[..., 1], uv[..., 0]) if self.uv_ters else (uv[..., 0], uv[..., 1])
                 if self.wb is not None:
-                    rgb = self.wb(rgb)
-                self._yayinla(rgb)
+                    u, v = self.wb(y, u, v)
+                with self._kilit:
+                    self._son = (self._son[0] + 1, (y, u, v), None)
                 n += 1
                 self.olculen_fps = n / max(time.time() - bas, 1e-6)
         finally:

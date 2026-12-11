@@ -126,9 +126,14 @@ class Tanici:
         self.el = (oturum(os.path.join(onnx_klasoru, f"{el_ad}.onnx"), art(el_ad), cekirdek=1)
                    if self.eller else None)
         self.kirpma = ortak.ElKirpmaGirdileri()
+        # her el için ayrı tampon: ElKirpmaGirdileri dizileri yeniden kullanır; örtüşmeli düzende (bir el C7x'te
+        # çalışırken diğerinin girişi kurulurken) tek tampon iki elin girişini karıştırırdı
+        self.kirpma_el = [ortak.ElKirpmaGirdileri(), ortak.ElKirpmaGirdileri()]
         self.poz_kart = poz_art is not None
         self.is_parcacigi = ThreadPoolExecutor(1)
+        self.el_havuz = ThreadPoolExecutor(1)       # el modeli çağrıları (C7x_1), A53 hazırlığıyla örtüşsün diye
         self.sureler = []
+        self.profil = {}                # parça parça süreler (ms): ad -> [toplam, sayı]; canli_tani --profil yazar
         self.sifirla()
 
     def sifirla(self):
@@ -186,37 +191,69 @@ class Tanici:
         if self.bekleyen is None:
             return 0.0, 0.0
         t = time.perf_counter()
+        pr = self._profil
         model_ms = 0.0
         Y, UV, noktalar, kisi_kutu, avuc = self.bekleyen
         self.bekleyen = None
-        oz, self.son_eller = [], []
         if self.el_bulucu == "avuc":
             kutular = eb.el_kutulari_dedektor(avuc, noktalar, kisi_kutu, *(
                 (self.onceki_el, True, True) if self.takip else (None, False, False)))
         else:
             kutular = ortak.el_kutulari(noktalar) if noktalar is not None else (None, None)
+        pr("el: kutular", t)
+        # Örtüşme: bir el C7x_1'de çalışırken (ONNX çağrısı GIL'i bırakır) A53 sonraki elin girişini hazırlar.
+        # Sonuçlar el sırasına göre yerleştirilir: çıktı sıralı sürümle aynı.
+        oz = [None] * len(kutular)
+        self.son_eller = [None] * len(kutular)
+        model_ms_kutu = [0.0]
+
+        def bitir(e, kutu, fark, gelecek):
+            (n, v), ms = gelecek.result()
+            model_ms_kutu[0] += ms
+            t1 = time.perf_counter()
+            oz[e] = ortak.el_ozelligi(n, float(np.ravel(v)[0]), fark)
+            self.onceki_el[e] = (ortak.el_noktalari_giriste(kutu, np.asarray(n).reshape(21, 3))
+                                 if float(np.ravel(v)[0]) >= eb.TAKIP_ESIK else None)
+            self.son_eller[e] = (kutu, np.asarray(n, np.float32).reshape(21, 3), float(np.ravel(v)[0]))
+            pr("el: özellik + takip", t1)
+
+        bekleyen_el = None
         for e, kutu in enumerate(kutular):
             if kutu is None:
-                oz.append(np.zeros(ortak.EL_OZ, np.float32))
-                self.son_eller.append(None)
+                oz[e] = np.zeros(ortak.EL_OZ, np.float32)
                 self.onceki_el[e] = None
                 continue
             if self.kirpma_turu == "a53":     # v2: tam açıyla döndürülmüş kırpma A53'te (karşılaştırma için)
                 y, uv = ortak.el_kirp_a53(Y[0, 0], UV[0], kutu)
                 girdi, fark = {"y": y[None, None], "uv": uv[None]}, 0.0
             else:                             # v3: A53 yalnız ağırlık matrislerini kurar, kırpma C7x_1'de
+                t1 = time.perf_counter()
                 m = ortak.el_kirpma(kutu)
-                girdi, fark = dict(self.kirpma(m), y=Y, uv=UV), m["fark"]
-            (n, v), ms = self._calistir("el", self.el, girdi,
-                                        lambda: b"el" + Y.tobytes() + UV.tobytes() + np.array(kutu).tobytes())
-            model_ms += ms
-            oz.append(ortak.el_ozelligi(n, float(np.ravel(v)[0]), fark))
-            self.onceki_el[e] = (ortak.el_noktalari_giriste(kutu, np.asarray(n).reshape(21, 3))
-                                 if float(np.ravel(v)[0]) >= eb.TAKIP_ESIK else None)
-            self.son_eller.append((kutu, np.asarray(n, np.float32).reshape(21, 3), float(np.ravel(v)[0])))
+                pr("el: el_kirpma (kutu -> parametre)", t1)
+                t1 = time.perf_counter()
+                girdi, fark = dict(self.kirpma_el[e](m), y=Y, uv=UV), m["fark"]
+                pr("el: kırpma ağırlıkları", t1)
+            if bekleyen_el is not None:       # önceki el C7x'te bu sırada çalışıyordu
+                t1 = time.perf_counter()
+                bitir(*bekleyen_el)
+                pr("el: önceki eli bekleme", t1)
+            gelecek = self.el_havuz.submit(
+                self._calistir, "el", self.el, girdi,
+                (lambda kutu=kutu: b"el" + Y.tobytes() + UV.tobytes() + np.array(kutu).tobytes()))
+            bekleyen_el = (e, kutu, fark, gelecek)
+        if bekleyen_el is not None:
+            t1 = time.perf_counter()
+            bitir(*bekleyen_el)
+            pr("el: son eli bekleme", t1)
+        model_ms = model_ms_kutu[0]
         self.el_ozellikleri.append(np.concatenate(oz))
         toplam = (time.perf_counter() - t) * 1000
         return toplam, max(0.0, toplam - model_ms)
+
+    def _profil(self, ad, t):
+        s = self.profil.setdefault(ad, [0.0, 0])
+        s[0] += (time.perf_counter() - t) * 1000
+        s[1] += 1
 
     def kare(self, Y, UV, olcek=1.0):
         """Bir işlenmiş kare: Y [1,1,640,640] ya da [640,640], UV [1,320,320,2] ya da [320,320,2] (iskelet modelinin
@@ -226,7 +263,10 @@ class Tanici:
         UV = UV.reshape(1, ortak.POZ // 2, ortak.POZ // 2, 2)
         is_ = self.is_parcacigi.submit(self._poz, Y, UV)
         t_el, t_el_a53 = self._bekleyeni_bitir() if self.eller else (0.0, 0.0)   # önceki kare, iskeletle aynı anda
+        t1 = time.perf_counter()
         tespit, avuc_ham_cikti, t_poz, t_avuc = is_.result()
+        self._profil("iskeleti bekleme (el bittikten sonra)", t1)
+        t1 = time.perf_counter()
         t_poz += t_avuc
         avuc = eb.coz(*avuc_ham(avuc_ham_cikti)) if avuc_ham_cikti is not None else None
         if self.poz_kart:
@@ -241,6 +281,7 @@ class Tanici:
         else:
             self.son_iskelet = None
             oz = self.izleyici.adim(None, None)
+        self._profil("iskelet sonrası (kişi seçimi, izleyici)", t1)
         if self.eller:
             self.bekleyen = (Y, UV, noktalar640, kisi_kutu, avuc)
         # sureler: iskelet (+ avuç) ms, el ms, kare ms, elin A53 payı ms, avuç ms (iskelet süresinin içinde)

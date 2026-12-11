@@ -51,6 +51,8 @@ def _capalar():
 
 
 CAPALAR = _capalar()
+EN_FAZLA_ADAY = 64
+TANI = {"aday": 0, "en_yuksek": 0.0}   # son çözmenin eşiği geçen aday sayısı ve en yüksek skoru (canlı tanı için)
 
 
 def coz(kutular, skorlar, esik=None):
@@ -58,10 +60,13 @@ def coz(kutular, skorlar, esik=None):
     [(skor, kutu [xmin, ymin, xmax, ymax], noktalar [7, 2])], 0..1 (avuç girişine göre), ağırlıklı NMS'ten sonra."""
     esik = AVUC_ESIK if esik is None else esik
     kutular = np.asarray(kutular, np.float32).reshape(-1, 18)
-    s = 1.0 / (1.0 + np.exp(-np.clip(np.asarray(skorlar, np.float32).ravel(), -100, 100)))
+    s = 1.0 / (1.0 + np.exp(-np.clip(np.asarray(skorlar, np.float32).ravel(), -80, 80)))
     sec = np.nonzero(s >= esik)[0]
+    TANI["aday"], TANI["en_yuksek"] = len(sec), float(s.max()) if s.size else 0.0
     if len(sec) == 0:
         return []
+    if len(sec) > EN_FAZLA_ADAY:     # bozuk/aşırı çıktıda NMS döngüsü saniyeler sürmesin: en yüksek skorlular kalır
+        sec = sec[np.argsort(-s[sec])[:EN_FAZLA_ADAY]]
     k = kutular[sec] / AVUC
     c = CAPALAR[sec]
     cx, cy = k[:, 0] + c[:, 0], k[:, 1] + c[:, 1]

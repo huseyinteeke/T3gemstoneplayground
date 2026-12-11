@@ -50,6 +50,8 @@ class Yayin:
     def __init__(self, adres, port):
         self.jpeg, self.sayac = None, 0
         self.kosul = threading.Condition()
+        self.izleyici = 0               # /akis'e bağlı tarayıcı sayısı: kimse izlemiyorsa çizim/JPEG yapılmaz
+        self.sonuc_sayac = 0
         yayin = self
 
         class Isleyici(BaseHTTPRequestHandler):
@@ -80,6 +82,8 @@ class Yayin:
                 s.send_header("Cache-Control", "no-store")
                 s.end_headers()
                 son = -1
+                with yayin.kosul:
+                    yayin.izleyici += 1
                 try:
                     while True:
                         with yayin.kosul:
@@ -91,6 +95,9 @@ class Yayin:
                                       + str(len(veri)).encode() + b"\r\n\r\n" + veri + b"\r\n")
                 except (BrokenPipeError, ConnectionResetError):
                     pass
+                finally:
+                    with yayin.kosul:
+                        yayin.izleyici -= 1
 
             def log_message(*_):
                 pass
@@ -103,6 +110,21 @@ class Yayin:
         # (görüntü kamera hızında akar; JPEG ~10-45 ms tanıma döngüsünü bekletmez).
         self.sonuc = (None, None, None, 0.0, 0.0, 0.0, None)   # noktalar, karar, p, el_orani, fps, ms, eller
         self.kaynak, self.donustur = None, None
+        # --senkron: ekrana kameranın en son karesi yerine, çizimi (iskelet + eller) hesaplanmış karenin kendisi basılır
+        self.senkron, self._senkron = False, (0, None, None)
+
+    @property
+    def sonuc(self):
+        return self._sonuc
+
+    @sonuc.setter
+    def sonuc(self, deger):             # her yeni tanıma sonucu ekranda bir kare demek (işlenen hızda)
+        self._sonuc = deger
+        self.sonuc_sayac += 1
+
+    def senkron_koy(self, rgb, sonuc):
+        with self.kosul:
+            self._senkron = (self._senkron[0] + 1, rgb, sonuc)
 
     def baslat(self, kaynak, donustur):
         self.kaynak, self.donustur = kaynak, donustur
@@ -111,15 +133,28 @@ class Yayin:
     def _ciz_sikistir(self):
         son = 0
         while True:
-            try:
-                sayac, _, rgb = self.kaynak.son()
-            except RuntimeError:
-                return
+            if not self.izleyici:
+                time.sleep(0.05)
+                continue
+            if self.senkron:
+                with self.kosul:
+                    sayac, rgb, sonuc = self._senkron
+            else:
+                # kameranın en son karesi, ama yalnız yeni bir tanıma sonucu gelince (kamera hızında değil)
+                sayac, sonuc = self.sonuc_sayac, self.sonuc
+                rgb = None
+                if sayac != son:
+                    try:
+                        _, yuv, rgb = self.kaynak.son()
+                    except RuntimeError:
+                        return
+                    if rgb is None and yuv is not None:
+                        rgb = self.kaynak.rgb_cevir(yuv)
             if rgb is None or sayac == son:
                 time.sleep(0.005)
                 continue
             son = sayac
-            ok, j = cv2.imencode(".jpg", ciz(self.donustur(rgb), *self.sonuc), [cv2.IMWRITE_JPEG_QUALITY, 75])
+            ok, j = cv2.imencode(".jpg", ciz(rgb if self.senkron else self.donustur(rgb), *sonuc), [cv2.IMWRITE_JPEG_QUALITY, 75])
             if ok:
                 with self.kosul:
                     self.jpeg, self.sayac = j.tobytes(), self.sayac + 1
@@ -201,6 +236,18 @@ def main():
     ap.add_argument("--dcc", default="1920x1080", choices=("1920x1080", "1640x1232"), help="imx500-isp: ödünç DCC")
     ap.add_argument("--onnx", default=str(KOK / "onnx"))
     ap.add_argument("--artifacts", default=str(KOK / "artifacts_16"))
+    ap.add_argument("--profil", action="store_true", help="her raporda kare işleminin parça parça sürelerini yaz")
+    ap.add_argument("--senkron", action="store_true",
+                    help="ekranda çizimi hesaplanan kareyi göster: noktalar elin tam üstünde, ama ekran ~işlenen FPS'te ve ~0,2 s gecikmeli akar")
+    ap.add_argument("--oto-poz", default="yazilim", choices=("yazilim", "2a"),
+                    help="otomatik pozlama: yazilim (varsayılan; titremesiz, pozlama ~10 ms'de sınırlı) ya da 2a (TI 2A + kazanç çevirici)")
+    ap.add_argument("--poz-ust", type=int, default=2615,
+                    help="yazılım pozlamasının en uzun pozlaması (satır, ~12,6 us/satır; 800 ~ 10 ms, 2615 ~ 33 ms en fazla). "
+                         "Kısa: hareketli el keskin ama loşta karanlık/gürültülü; uzun: aydınlık ama bulanık")
+    ap.add_argument("--renk", default="rgb", choices=("uv", "rgb"),
+                    help="model girişi: rgb (varsayılan; RGB'de gri dünya beyaz dengesi, canlı denemede daha doğru, A53'e ~9 ms/kare) ya da uv (ISP NV12 doğrudan, U/V kaydırması; ~0,7 FPS daha hızlı ama daha az doğru)")
+    ap.add_argument("--kazanc-ozgun", action="store_true",
+                    help="2A'nın IMX219 kazanç kodunu IMX500'e çevirme (eski davranış: loş ışıkta karanlık görüntü)")
     ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
     ap.add_argument("--el-bulucu", default="avuc", choices=("avuc", "iskelet"),
                     help="el kırpması: avuç bulucu (varsayılan; zaman modeli bununla eğitildi) ya da eski iskelet yolu")
@@ -209,6 +256,8 @@ def main():
                     help="'isaret_yok' logit'inden çıkarılır: büyüdükçe kelimeler daha az kaçırılır, yanlış alarm artar")
     ap.add_argument("--esik", type=float, default=0.6, help="kelime yazmak için en düşük olasılık")
     ap.add_argument("--el-esik", type=float, default=0.25, help="pencerede elin görünmesi gereken kare oranı")
+    ap.add_argument("--karar-her", type=int, default=2,
+                    help="zaman modeli ve karar kaç karede bir (2: saniyede ~7 karar; kare süresinden ~4 ms düşer)")
     ap.add_argument("--yumusat", type=int, default=3, help="ortalaması alınan son tahmin sayısı")
     ap.add_argument("--dondur", type=int, default=0, choices=(0, 90, 180, 270), help="görüntüyü döndür (derece)")
     ap.add_argument("--ayna", action="store_true", help="görüntüyü yatay çevir")
@@ -248,7 +297,9 @@ def main():
         try:
             kaynak = kamera.kaynak_ac(a.kaynak, cikis=ortak.poz_boyutu(kamera.Imx500IspKamera.W, kamera.Imx500IspKamera.H),
                                        uv_ters=not a.uv_duz, beyaz_dengesi=not a.wb_kapali, dcc=a.dcc,
-                                       birim_ccm=not a.ccm_ozgun, en_fazla_fps=a.kamera_fps)
+                                       birim_ccm=not a.ccm_ozgun, en_fazla_fps=a.kamera_fps,
+                                       kazanc_cevir=not a.kazanc_ozgun, oto_poz=a.oto_poz, poz_ust=a.poz_ust,
+                                       renk=a.renk)
         except (Exception, SystemExit) as e:  # noqa: BLE001
             print(f"UYARI: donanım kamera hattı açılamadı ({e}); CPU'da renk işleyen yola geçiliyor", flush=True)
             kaynak = kamera.kaynak_ac("imx500")
@@ -257,6 +308,7 @@ def main():
     poz_hazir = getattr(kaynak, "poz_hazir", False)
     adres = os.environ.get("BIND", "127.0.0.1")
     yayin = Yayin(adres, a.port)
+    yayin.senkron = a.senkron
     yayin.baslat(kaynak, lambda rgb: dondur((rgb[..., 0],), rgb, a.dondur, a.ayna)[1])
     print(f"Kaynak: {kaynak.ad}; ölçekleme: {'kamera hattında (VPAC MSC)' if poz_hazir else 'A53 (cv2)'}; "
           f"görüntü: http://{adres}:{a.port}", flush=True)
@@ -264,9 +316,11 @@ def main():
         print("  (tarayıcıdan bakmak için BIND=<kartın IP'si> ver; sayfa şifresizdir, güvendiğin ağda aç)", flush=True)
 
     aralik = 1.0 / ortak.HEDEF_FPS
-    gecmis = deque(maxlen=max(1, a.yumusat))
+    # karar karar_her karede bir: ortalama aynı süreyi (yumusat kare) kapsasın
+    gecmis = deque(maxlen=max(1, round(a.yumusat / a.karar_her)))
     son_sayac, sonraki = 0, time.perf_counter()
     karar, onceki_karar, p, el_orani, noktalar, fps = None, None, None, 0.0, None, 0.0
+    onceki_ekran = None
     islenen, t_bas, t_rapor, kare_ms = 0, time.perf_counter(), time.perf_counter(), deque(maxlen=30)
     try:
         while not a.sure or time.perf_counter() - t_bas < a.sure:
@@ -282,9 +336,12 @@ def main():
                 continue
             # kareler eğitimdeki gibi 15 FPS'te seçilir; geride kalınırsa beklenmez
             sonraki = max(sonraki + aralik, simdi - aralik)
+            if rgb is None and (a.senkron or a.dondur or a.ayna):
+                rgb = kaynak.rgb_cevir(yuv)              # ISP kaynağı RGB üretmez; yalnız gerektiğinde
             yuv, rgb = dondur(yuv, rgb, a.dondur, a.ayna)
 
             t1 = time.perf_counter()
+            pr = tanici._profil
             if poz_hazir:
                 # kamera hattı (MSC) çıkışı zaten uzun kenarı 512 olan görüntü: 640x640 gri tuvale sol üste yerleştir
                 y_, u_, v_ = yuv
@@ -299,7 +356,11 @@ def main():
                 Y, UV = ortak.poz_tuvali(y_, np.stack([u_, v_], axis=-1))
                 olcek, akis_olcek = pw / gw, pw / gw
             g = (Y, UV, olcek)
+            pr("döngü: giriş tuvali (poz_tuvali)", t1)
+            t2 = time.perf_counter()
             tanici.kare(*g)
+            pr("döngü: tanici.kare (iskelet || el)", t2)
+            t2 = time.perf_counter()
             if a.kaydet and islenen % a.kaydet == 0 and tanici.bekleyen is not None:
                 tid = tanici.bekleyen[2]                 # C7x'in bu kare için bulduğu 11 nokta (640'lık giriş, güven 0..1)
                 np.savez(kayit_klasoru / f"k{islenen:06d}.npz", Y=Y, UV=UV, tidl=np.full((11, 3), np.nan, np.float32)
@@ -333,8 +394,10 @@ def main():
                                   f"kutu=({el['merkez'][0]:.0f},{el['merkez'][1]:.0f},{el['merkez'][2]:.0f}) "
                                   f"21 nokta (x,y piksel): {nk}", flush=True)
             kirp(tanici)
+            pr("döngü: çizim verisi", t2)
+            t2 = time.perf_counter()
 
-            if len(tanici.el_ozellikleri) >= N:
+            if len(tanici.el_ozellikleri) >= N and islenen % a.karar_her == 0:
                 gecmis.append(tanici.son_pencere())
                 p = np.mean(gecmis, axis=0)
                 el = np.stack(tanici.el_ozellikleri[-N:])
@@ -342,6 +405,7 @@ def main():
                 karar = KELIMELER[int(p.argmax())] if p.max() >= a.esik and el_orani >= a.el_esik else None
                 if karar == DIGER:                       # "başka işaret / işaret yok" sınıfı: kelime yazılmaz
                     karar = None
+            pr("döngü: zaman modeli + karar", t2)
             kare_ms.append((time.perf_counter() - t1) * 1000)
             islenen += 1
 
@@ -352,14 +416,30 @@ def main():
             fps = islenen / max(time.perf_counter() - t_bas, 1e-6)
             yayin.sonuc = (noktalar, karar, None if p is None else p.copy(), el_orani, fps, float(np.mean(kare_ms)),
                            eller_ciz)
+            if a.senkron:
+                # eller (son_eller) bir önceki karenin: o kareyi, o karenin iskeletiyle ve bu ellerle göster
+                if onceki_ekran is not None:
+                    yayin.senkron_koy(onceki_ekran[0], (onceki_ekran[1],) + yayin.sonuc[1:])
+                onceki_ekran = (rgb, noktalar)
 
-            if time.perf_counter() - t_rapor > 10:
+            if time.perf_counter() - t_rapor > 3:
                 t_rapor = time.perf_counter()
                 s = np.array(tanici.sureler)
                 kam = getattr(kaynak, "olculen_fps", 0)
                 print(f"  {fps:.1f} işlenen FPS (hedef {ortak.HEDEF_FPS:g}){f', kamera {kam:.1f} FPS' if kam else ''}; "
                       f"kare {np.mean(kare_ms):.0f} ms (iskelet {s[:, 0].mean():.0f}, el {s[:, 1].mean():.0f}, elin A53 payı {s[:, 3].mean():.1f})",
                       flush=True)
+                if getattr(kaynak, "kazanc_kodu", None):
+                    print(f"  [kamera] {kaynak.kazanc_kodu[0]} -> IMX500 kazanç kodu {kaynak.kazanc_kodu[1]}", flush=True)
+                if tanici.el_bulucu == "avuc":
+                    import el_bulucu as eb
+                    print(f"  [avuç] son karede eşiği geçen aday {eb.TANI['aday']}, en yüksek skor {eb.TANI['en_yuksek']:.3f} "
+                          f"(eşik {eb.AVUC_ESIK})", flush=True)
+                if a.profil and tanici.profil:
+                    print("  [profil] kare başına ortalama ms (sayı):", flush=True)
+                    for ad, (top, n) in sorted(tanici.profil.items()):
+                        print(f"      {ad:44s} {top / n:6.1f} ms  ({n})", flush=True)
+                    tanici.profil.clear()
                 if fps < 0.9 * ortak.HEDEF_FPS:
                     print("  UYARI: hedef FPS'in altında; pencere 2,1 s'den uzun sürer, doğruluk düşebilir", flush=True)
     except KeyboardInterrupt:
