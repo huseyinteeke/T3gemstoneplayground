@@ -88,8 +88,8 @@ sudo python3 olcum/calistir.py --takim isaret-dili
   İskelet ve el modelleri iki C7x'te aynı anda çalışır: kare t'nin iskeleti hesaplanırken kare t−1'in elleri
   işlenir. El kırpması iskeletten kurulur (`--el-bulucu iskelet`). Kodda iskeletten bağımsız bir avuç bulucu
   (MediaPipe palm detection) da vardır, ancak 8 bit derlemesi Edge AI 11.0 kartında takıldığı için
-  değerlendirmede kullanılmaz. [Zaman modeli avuç bulucu yoluyla eğitildi; iskelet yoluyla yeniden eğitilirse
-  bu not güncellenecek.]
+  değerlendirmede kullanılmaz. [Zaman modeli avuç bulucu yoluyla eğitildi; iskelet yolunda AUTSL testinde 0,953 yerine 0,927. Avuç bulucu
+  düzelir ya da model iskelet yoluyla yeniden eğitilirse bu not güncellenecek.]
 - **Hazır model kullanıldıysa:** TI YOLOX-s-pose-ti-lite (TI edgeai-modelzoo; BSD-3-Clause / Apache 2.0) ve
   MediaPipe Hands (Google; Apache 2.0). Ayrıntılar ve yapılan değişiklikler: `docs/UCUNCU_TARAF.md`.
 

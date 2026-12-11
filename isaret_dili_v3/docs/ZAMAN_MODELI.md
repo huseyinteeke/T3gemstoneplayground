@@ -49,6 +49,37 @@ klibe özgü yakınlıkla (yüksekliğin %60-85'i, üstten, ortadan ±%5) kesili
 
 Son model ayrıntı (tam / kesilmiş): 19 kelime 0,971 / 0,977; işaret olmayana "işaret yok" 0,908 / 0,883.
 
+## S6b'nin eğitimi (son model, `egitim/egit.py --deney S6b`)
+
+**Girdi, kare başına 116 sayı** (kartla aynı kod: `cekirdek/ortak.py`):
+- İskelet, 34: 11 nokta (burun, gözler, kulaklar, omuzlar, dirsekler, bilekler) × (x, y, güven) + "kişi var".
+  x, y omuz ortasına göre kaydırılıp omuz genişliğine bölünür (kişinin yeri ve uzaklığı önemsizleşir); omuz yoksa
+  son bilinen ölçü, o da yoksa kişi kutusu. Güveni 0,2'nin altındaki noktalar sıfır. Elin vücuda göre konumu
+  buradan (bilekler) gelir.
+- Eller, 82 (sol, sağ; her biri 41): 20 noktanın bileğe göre (x, y)'si, kırpma kenarına bölünmüş ve önkol yönüne
+  döndürülmüş + "el var". El modelinin skoru 0,5'in altındaysa o elin 41 sayısı sıfır. El şeklini anlatır, konumu değil.
+- **El kutusu: `avuct` yolu** (takip → avuç bulucu → dirsek görünüyorsa iskelet). Kart şu an iskelet yolunda:
+  [SORUNLAR.md](SORUNLAR.md).
+- Pencere 32 kare (15 FPS, 2,1 s); test ve kart klibin tam orta penceresine bakar.
+
+**Veri:** 6464 klip, 37 işaretçi: AUTSL train + val (3232, tam kadraj, `ozellik/`) ve aynı kliplerin kart gibi
+kesilmiş hâli (3232, `ozellik_kirpik/`). Test (6 işaretçi, 426 klip) eğitime girmedi.
+
+**Örnek üretimi (her dönem):**
+- Kelime: klibin ortası ±0,4 s rastgele kaydırılır; %50 olasılıkla 0,75–1,33 kat hız.
+- "İşaret yok": örneklerin %25'i. Bunun %5'i kişisiz pencere, %30'u durgun pencere (klibin başındaki/sonundaki
+  duruş), kalanı listede olmayan AUTSL işaretleri.
+- Çoğaltma: ayna %50; afin %70 (iskelet ölçek ±%15, dönme ±10°, kayma; eller ölçek ±%10, dönme ±10°); el düşürme
+  %30 (bir elin 2–12 karesi sıfır); zaman maskesi %30 (2–6 kare sıfır); sıfır olmayan değerlere Gauss gürültüsü
+  σ = 0,02; grupların %50'sinde mixup.
+
+**Model ve eniyileme:** genişlemeli 1B evrişim (genişlemeler 1-2-4-4), gizli 256, el dalı 64, bırakma 0,4; 20 çıkış.
+SGD (lr 0,01, momentum 0,9, ağırlık azaltma 1e-4), kosinüs öğrenme oranı, 200 dönem, grup 16, çapraz entropi
+(etiket yumuşatma 0,1). 3 tohum (0, 1, 2); kartta üçünün log-olasılık ortalaması.
+
+**Sonuç (AUTSL test, avuç yolu, PC float):** top-1 0,953 (tek tohumlar 0,944 / 0,944 / 0,946), makro F1 0,956,
+kesilmiş kadraj 0,951. **İskelet yoluyla (kartın şimdiki yolu), tam kadraj: 0,927.**
+
 ## Yeniden üretme
 
 ```bash

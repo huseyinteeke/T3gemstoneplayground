@@ -6,14 +6,24 @@ Kartta (T3 Gemstone O1, Edge AI 11.0) ve derlemede yaşananlar. Her madde: belir
 
 ### 8 bit avuç bulucu kartta takılıyor
 - **Belirti:** `--el-bulucu avuc` ile ilk karede C7x çağrısı geri dönmüyor; işlenen FPS 0,0.
-- **Neden (tahmin):** avuç modeli (MediaPipe palm detection) PReLU katmanları içeriyor; TIDL derlerken her PReLU için
-  "bias cannot be found ... Random bias" uyarısı veriyor. PC'deki TIDL taklidi bu modelde çok yavaş olduğu için
-  derlemeden sonra doğrulanamamıştı.
-- **Durum:** kart betiklerinde varsayılan iskelet yolu. Yapılacak (WSL): PReLU'yu Relu + Mul + Add ile yeniden yazıp
-  derlemek ya da avucu 16 bit derlemek (`derleme/avuc_hazirla.py`, `derleme/derle.py artifacts_16 8 avuc`).
-  Ayrıntı: [EL_BULUCU.md](EL_BULUCU.md).
-- **Yan etki:** zaman modeli (S6b) avuç + takip yolunun el özellikleriyle eğitildi; iskelet yolunda doğruluk biraz
-  düşebilir. Avuç bulucu düzelmezse zaman modeli iskelet yolunun özellikleriyle yeniden eğitilmeli.
+- **Olası nedenler** (TI'ın sürüm notlarındaki bilinen hatalar; hangisi olduğu kartta henüz ayrıştırılmadı):
+  - Asimetrik ya da standart dışı dolgulu (pad) evrişimler **yalnız kartta** takılıyor (TIDL-8902, 11_02_20'de
+    düzeltildi; TIDL-4271). Avuç modeli TFLite'tan geldiği için stride-2 katmanlarda asimetrik dolgu kullanıyor;
+    `avuc_hazirla.py` yalnız kanal eksenindeki dolguları 1x1 evrişime çevirdi.
+  - PReLU eğimi yanlış okunuyor, çıktılar yanlış (TIDL-2990, 11_01_05'te düzeltildi). Derlemede her PReLU için çıkan
+    "bias cannot be found ... Random bias" uyarısının devamı "Results are all random!": zararsız değil. Eğim şekli
+    `[C,1,1]`'e çevrilmişti, uyarı gitmedi.
+  - Kart 11_00_06_00'a kilitli olduğu için sürüm yükseltilemez; model yeniden yazılmalı.
+- **Yapılacak (WSL + kart):** `deny_list` ile önce `Pad`, sonra `PRelu` CPU'ya itilip kartta takılmanın kaynağı
+  bulunur; asimetrik dolgular evrişimin kendi dolgusuna katlanır, PReLU `Relu(x) − a·Relu(−x)` olarak yazılır; 11_00_06
+  ile derlenip kartta tek kareyle denenir. Ayrıntı: [EL_BULUCU.md](EL_BULUCU.md).
+- **Etkisi:** zaman modeli (S6b) avuç + takip yolunun el özellikleriyle eğitildi; kart iskelet yolunda çalışıyor.
+  AUTSL testinde (tam kadraj, PC, float) **0,953 → 0,927**. Kart kadrajıyla kesilmiş kliplerde iskelet yolu henüz
+  ölçülmedi; orada fark daha büyük olabilir (kart koşulunda el bulma: avuç + takip 0,521, iskelet 0,282).
+  Avuç bulucu düzelmezse zaman modeli kartın yoluyla (iskelet ya da iskelet + takip) yeniden eğitilmeli. WSL'nin
+  6 tohumlu deneyinde (kesilmiş klipler olmadan) iskelet yoluyla eğitilip iskelet yoluyla sınanan model F1 0,942,
+  avuç yoluyla eğitilip sınanan 0,926 verdi: eğitim ile kartın yolu aynı olduğu sürece iskelet yolu da yeterli
+  olabilir.
 
 ### Eller yüze yakınken ya da dirsekler kadraj dışındayken el kayboluyor (iskelet yolu)
 - **Neden:** iskelet yolu el kutusunu dirsek → bilek yönünden kurar. Kamera yakın ve alçakken dirsekler kadraj
