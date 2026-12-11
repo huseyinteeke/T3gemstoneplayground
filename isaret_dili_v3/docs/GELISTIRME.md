@@ -104,6 +104,18 @@ Kalibrasyon örnekleri AUTSL kareleri içerir: repoya girmez. Beklenen: her mode
 el 114/114, avuç 144/144 düğüm C7x'te; zaman modelinde son katman bilerek A53'te.
 **Kart yalnız TIDL 11_00_06_00 çıktısını açar.**
 
+Avuç bulucunun kart için yazımları ve hata ayıklama (ayrıntı: [EL_BULUCU.md](EL_BULUCU.md)):
+
+```bash
+python derleme/avuc_hazirla.py --yeniden-yaz                   # avuc.onnx -> avuc_c.onnx (7x7 simetrik, PReLU yazımı)
+python derleme/avuc_hazirla.py --dis-kucultme                  # avuc_c.onnx -> avuc_d.onnx (giriş 192; küçültme A53'te)
+python3 derleme/derle.py artifacts_16 16 avuc_d                # kartta kullanılan (16 bit)
+python3 derleme/avuc_emule.py avuc_d --kare 0                  # taklit: float'ın avuçlarından kaçı bulunuyor
+python derleme/avuc_kes.py --d                                 # onnx/avuc_kes_d/<ad>.onnx (hatalı katmanı aramak için)
+python3 derleme/derle.py artifacts_16 16 avuc_kes_d/01_yuv     # her kesit (aynı anda derlenebilir, ~0,7 GB/süreç)
+python3 derleme/kesit_emule.py --kesitler onnx/avuc_kes_d --artifacts artifacts_16/avuc_kes_d
+```
+
 ## G. Kart taklidi
 
 ```bash

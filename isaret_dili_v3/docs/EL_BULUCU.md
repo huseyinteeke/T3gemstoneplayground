@@ -84,6 +84,8 @@ eşik 0,5'te kaldı. Zaman modeli derlemesi: 30/31 düğüm C7x'te (son Gemm bil
 
 ## Açık iş: avuç bulucu kartta takılıyor (11 Aralık 2026)
 
+> Güncel (11 Aralık akşam): çözüldü; aşağıdaki "Kartta sonuç: `avuc_d`" bölümüne bak. Bu bölüm geçmiş için duruyor.
+
 Avuç bulucu 1 alt grafikte, 144/144 düğüm C7x'te derlendi (8 bit, ön kısım ve çıkışlar 16 bit; başlık 29 04 25 20).
 TIDL derlerken her PReLU için "bias cannot be found ... Random bias" uyarısı veriyor; PC'deki TIDL taklidi bu modelde
 kare başına dakikalar sürdüğü için etkisi ölçülemedi.
@@ -145,6 +147,11 @@ başladığını gösterdi (taklitte doğru, kartta yanlış). Küçültme model
 |---|---|---|---|
 | `artifacts_16/avuc_d` (16 bit) | **183/185** | 0,96 | 48 ms |
 | `artifacts/avuc_d` (8 bit) | 120/185 | 0,49 | 20 ms |
+
+PC taklidi aynı sırayı veriyordu (`derleme/avuc_emule.py avuc_d --kare 0`, 24 kalibrasyon karesi): 16 bit 30/30 avuç
+(merkez farkı ort 0,5 px), 8 bit 17/30. `avuc_kes_d` kesitleri taklitte de korelasyon ≥ 0,995. `avuc_d` ile `avuc_c`
+float'ta: korelasyon ≥ 0,9988, kutu merkezi ≤ 1,4 px (fark yalnız girişin uint8'e yuvarlanmasından;
+`cv2.INTER_AREA` ile matris küçültmesi arasında en çok 0,5 gri seviye).
 
 8 bit kullanılamıyor. 16 bit tam doğrulukta ama iskeletle aynı çekirdekte (C7x_2) art arda: avuçlu kare ~114 ms.
 Bu yüzden yalnız kayıpta çalışıyor: **`--el-bulucu iskelet_takip_avuc`** (takip → avuç → iskelet kutusu; avuç bulucu

@@ -80,6 +80,32 @@ SGD (lr 0,01, momentum 0,9, ağırlık azaltma 1e-4), kosinüs öğrenme oranı,
 **Sonuç (AUTSL test, avuç yolu, PC float):** top-1 0,953 (tek tohumlar 0,944 / 0,944 / 0,946), makro F1 0,956,
 kesilmiş kadraj 0,951. **İskelet yoluyla (kartın şimdiki yolu), tam kadraj: 0,927.**
 
+## Makro F1, el yolları ve karma bozulmalı eğitim (11 Aralık 2026)
+
+Ayrıntı ve kod: [deneyler/el_ust_sinir/RAPOR.md](../deneyler/el_ust_sinir/RAPOR.md).
+
+- **Makro F1 de raporlanmalı:** test dengesiz (306 kelime + 120 "işaret yok"); top-1 "işaret yok"a ağırlık veriyor.
+  F1 ile sıralama değişebiliyor: aynı kurulumda iskelet yoluyla eğitilen model (F1 0,942) avuç yoluyla eğitilenden
+  (0,926) iyi, top-1'de tersi görünüyordu. `deneyler/el_ust_sinir/ozet.py`, `bozuk_olc.py`, `taban.py`, `yol_olc.py`
+  F1 yazar.
+- **El modeli darboğaz değil:** MediaPipe Hands (aynı `hand_landmark_full` ağı) ile fark 15 FPS'te +1,3–2,0, 7,5 FPS'te
+  +2,7–4,0 puan; ama bizim el modeli MediaPipe'ın kutusuyla 0,941–0,952 alıyor. Fark kutudan geliyor; el modeli
+  büyütülmez. 7,5 FPS doğruluğu artırmıyor.
+- **S6b, el yoluna göre (yeniden eğitim yok, top-1 / makro F1):** tam kadraj avuç + takip 0,958 / 0,961, yalnız iskelet
+  0,927 / 0,936, iskelet + takip 0,946 / 0,952; kart kadrajı 0,953 / 0,964, 0,904 / 0,911, 0,939 / 0,948.
+- **İki geçişli el** (noktalardan yeni kutu, el modeli ikinci kez): noktalar MediaPipe'a yaklaştı ama doğruluk düştü
+  (avuç 0,919 → 0,909). Bırakıldı.
+- **Karma bozulmalı eğitim** (eğitim kliplerinin üçte birinin rastgele tür ve şiddette bozulmuş kopyası: gürültü
+  σ 3–12, 33 ms bulanıklık, parlaklık %50–100, karışık; tek ortama göre ayarlanmadı), 6 tohum, avuç yolu, makro F1:
+  temiz 0,926 → 0,928, bulanık 0,914 → 0,926, gürültü 0,813 → 0,827, hepsi birden 0,399 → 0,457. Kart kurulumunda
+  (kesilmiş klipler dahil) testte temiz F1 −0,6 göründü ama eğitimde olmayan AUTSL doğrulama işaretçilerinde karma
+  daha iyi (0,970 / 0,951; kart kadrajı 0,944 / 0,934); "işaret yok" kaydırması gerekmiyor. Henüz kart modeline
+  alınmadı.
+- **Gürültü en büyük risk:** σ=10 sensör gürültüsünde −10 puan; gürültü + karanlık + bulanıklık birlikteyken el bulma
+  çöküyor (%79 → %3). Kırpmadan önce yumuşatma işe yaramadı.
+- **Sıradaki:** zaman modelini kartın yoluyla (iskelet + takip, `--turler iskt`) ve karma veriyle yeniden eğitmek;
+  kart kadrajlı kliplerin `iskt` özellikleri henüz çıkarılmadı.
+
 ## Yeniden üretme
 
 ```bash

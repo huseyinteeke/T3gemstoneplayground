@@ -57,6 +57,8 @@ onaylı, `kelime__K1_ortam1.mp4`, kelime başına 3 tekrar); sonra WSL yeniden e
   8 bit nicemleme ya da iskelet modeli sorun değil (float ile kart arasında omuzlarda 5–6 piksel fark).
 - **Çözüm:** kartta iskelet + takip (`--el-bulucu iskelet_takip`, varsayılan): önceki karenin el noktalarından kutu. Avuç bulucu + takip yazıldı, yukarıdaki sorun yüzünden kartta henüz kullanılamıyor.
   O zamana kadar: kamerayı biraz uzaklaştır, dirsekler kadrajda kalsın.
+- **Güncel (11 Aralık):** avuç bulucu artık kartta çalışıyor (`avuc_d`); kayıpta devreye giren yol
+  `--el-bulucu iskelet_takip_avuc` (yukarıdaki madde).
 
 ### Teslim test seti yok
 - Yarışma `test-seti/`'ne eğitimde kullanılmamış ve kişiyi tanımlayabilecek bilgi içermeyen veri istiyor
@@ -125,6 +127,30 @@ bir sonraki çalıştırma bu hatayı verirse ilk iş güç kesmek.
 - GridSample, değişkenle çarpma/toplama, işaretli UV değerleri, iki değişken girişli çıkarma TIDL'de yanlış sonuç
   veriyor ya da grafiği bölüyor. Kural: değişken girişler yalnız matris çarpımına girsin, seçimler sabit 0/1
   matrislerle yapılsın. Ayrıntı: [kirpma_deneyi.md](kirpma_deneyi.md).
+
+### PC taklidi kartın doğruluğunu garanti etmiyor; hatalı katman kesitlerle bulunur (11 Aralık)
+Avuç bulucu sürecinden öğrenilenler (ayrıntı yukarıda ve [EL_BULUCU.md](EL_BULUCU.md)):
+- **Taklit doğru, kart yanlış olabilir.** `avuc_c16` PC taklidinde 31 avucun 30'unu buluyordu, kartta 183'ün 21'ini.
+  Yeni bir model kartta mutlaka float ile karşılaştırılmalı (`deneyler/avuc_kart_dene.py`); taklit yalnız ön eleme.
+- **Kesit yöntemi:** kartta katman izi kullanılamadığı için model ara noktalarda kesilir (`derleme/avuc_kes.py`,
+  `onnx.utils.extract_model`, girişler aynı), her kesit 16 bit derlenir (nicemleme gürültüsü küçük kalsın),
+  önce PC'de (`derleme/kesit_emule.py`, korelasyon > 0,99 beklenir) sonra kartta (`deneyler/ara_karsilastir.py`)
+  float ile karşılaştırılır. İlk bozulan kesit hatalı katmanı gösterir. Kesitlerin adları sıra numarasıyla başlar.
+- **Büyük K'lı MatMul küçültmesi kartta yanlış:** avuç girişindeki `A·Y·Aᵀ` (K=640, satır başına ~3,3 kesirli ağırlık)
+  taklitte doğru (göreli fark 0,0002), kartta yanlış (0,70–0,94). Aynı türden çarpım el kırpmasında
+  (`ElKirpma`, satır başına çoğunlukla 0/1'e yakın ağırlıklar) kartta doğru çalışıyor; fark henüz açıklanmadı.
+  Kural: sabit ölçekli küçültmeyi modele koyma, A53'te yap (`cv2.resize(INTER_AREA)`, ~0,3 ms).
+- **Asimetrik dolgu (TIDL-8902/4271) eşdeğer yazımı:** 5×5 adım 2, pads [1,1,2,2] → 7×7 (başa 2 sıfır satır/sütun),
+  simetrik dolgu 3. Adım 2'de "simetrik dolgu + dilimleme" ızgarayı bir piksel kaydırır, eşdeğer değildir.
+  Bu yazımla özgün `avuc`'un PC taklidindeki aşırı yavaşlık da kalktı (özgün model 30 dakikada tek kareyi bitiremedi,
+  yeniden yazılmışı kare başına < 0,5 s).
+- **PReLU (TIDL-2990) eşdeğer yazımı:** `Add(Mul(Relu(x), 1−a), Mul(x, a))`, a sabit [1,C,1,1]; "Random bias"
+  uyarısı kalktı. Sub kullanılmadı (iki değişken girişli Sub desteklenmiyor).
+- **Avuç bulucu 8 bitte kullanılamaz:** taklitte de kartta da avuçların üçte biri kaçıyor (taklit 17/30, kart 120/185).
+  16 bit gerekli.
+- **`.gitignore` ve iç içe derleme klasörleri:** `artifacts_16/*/tempDir/` yalnız bir seviyeyi kapsıyordu;
+  `artifacts_16/avuc_kes/<ad>/tempDir` (kesit başına ~80 MB) bir kez depoya girdi, sonraki commit'te çıkarıldı.
+  Kural artık `artifacts*/**/tempDir/`. Commit'ten önce `git diff --cached --name-only | grep -c tempDir` → 0.
 
 ### Zaman modelinin son katmanı A53'te
 - TIDL'in 16 bitlik iç çarpımı büyük logit'leri kırpıyordu; son Gemm bilerek CPU'da (42/43 düğüm C7x'te).
