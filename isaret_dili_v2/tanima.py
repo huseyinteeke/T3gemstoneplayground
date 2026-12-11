@@ -85,7 +85,9 @@ class Tanici:
         if poz_onbellek and os.path.exists(poz_onbellek):
             with open(poz_onbellek, "rb") as f:
                 self.onbellek = pickle.load(f)
-        self.zaman = oturum(os.path.join(onnx_klasoru, "zaman.onnx"), art("zaman"), cekirdek=1)
+        # ZAMAN_CPU=1: zaman modeli A53'te float (ör. artifacts kartın TIDL sürümüyle derlenmemişse); küçük model, ~ms
+        zaman_art = None if os.environ.get("ZAMAN_CPU") == "1" else art("zaman")
+        self.zaman = oturum(os.path.join(onnx_klasoru, "zaman.onnx"), zaman_art, cekirdek=1)
         self.zaman_girisleri = [g.name for g in self.zaman.get_inputs()]
         # Hangi modellerin çalışacağını zaman modelinin girişleri belirler (son model: iskelet + el)
         self.goruntu = "cnn" in self.zaman_girisleri

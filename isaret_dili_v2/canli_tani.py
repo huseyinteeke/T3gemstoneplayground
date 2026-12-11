@@ -183,6 +183,7 @@ def main():
     ap.add_argument("--kaynak", default="imx500-isp",
                     help="'imx500-isp' (donanım ISP + ölçekleyici, varsayılan), 'imx500' (CPU'da renk) ya da video dosyası")
     ap.add_argument("--uv-duz", action="store_true", help="imx500-isp: U, V düzeltmesini kapat (renkler ters çıkarsa)")
+    ap.add_argument("--ccm-ozgun", action="store_true", help="IMX219'un renk matrisini olduğu gibi kullan (eski)")
     ap.add_argument("--wb-kapali", action="store_true", help="imx500-isp: yazılım beyaz dengesini kapat")
     ap.add_argument("--dcc", default="1920x1080", choices=("1920x1080", "1640x1232"), help="imx500-isp: ödünç DCC")
     ap.add_argument("--onnx", default=str(KOK / "onnx"))
@@ -224,7 +225,8 @@ def main():
 
     if a.kaynak == "imx500-isp":
         try:
-            kaynak = kamera.kaynak_ac(a.kaynak, uv_ters=not a.uv_duz, beyaz_dengesi=not a.wb_kapali, dcc=a.dcc)
+            kaynak = kamera.kaynak_ac(a.kaynak, uv_ters=not a.uv_duz, beyaz_dengesi=not a.wb_kapali, dcc=a.dcc,
+                                       birim_ccm=not a.ccm_ozgun)
         except (Exception, SystemExit) as e:  # noqa: BLE001
             print(f"UYARI: donanım kamera hattı açılamadı ({e}); CPU'da renk işleyen yola geçiliyor", flush=True)
             kaynak = kamera.kaynak_ac("imx500")
