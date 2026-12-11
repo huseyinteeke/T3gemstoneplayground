@@ -1,41 +1,41 @@
-# İşaret dili tanıma v2: kartta test
+# İşaret dili tanıma v2 hattı: AUTSL (arşiv)
 
-Beş ASL kelimesini (computer, drink, go, help, who) videodan tanıyan final model. Eğitilmiş ağırlıklar, ONNX
-dosyaları ve kart için derlenmiş modeller bu klasörde hazır: **eğitim ve derleme gerekmez.**
-Modelin özeti ve sonuçları: [FINAL_MODEL.md](FINAL_MODEL.md) (PDF: [Final_Model.pdf](Final_Model.pdf)).
+> **Bu dal arşivdir.** Şimdiki sürüm `canli-v3-kart` dalındaki `isaret_dili_v3/` (19 kelime + "işaret yok",
+> avuç bulucu, model içi el kırpması, 15 FPS; AUTSL testinde 0,953). Bu klasör, v2'nin zincirinin (iskelet + el
+> noktaları + zaman modeli, 7,5 FPS) Türk İşaret Dili'ne (AUTSL) taşındığı ara aşamadır. `live-AUTSL` (kamera
+> ayarları) ve `streaming` (H.264 yayını) dalları burada birleştirildi.
+
+## Ne var
+
+- **Sınıflar:** 20 AUTSL kelimesi + `diger` (selam, tesekkur, evet, hayir, tamam, yardim, ozur_dilemek, hoscakal,
+  anne, baba, arkadas, ev, okul, doktor, hastane, telefon, icmek, yemek, nasil, nerede).
+- **Zincir:** iskelet (TI YOLOX-s-pose-ti-lite, C7x) + el noktaları (MediaPipe, C7x; el kırpması A53'te numpy) +
+  zaman modeli (16 kare, 7,5 FPS ≈ 2,1 s).
+- **Son zaman modeli** (5960a8a): "işaret yok" pencereleri ve el düşürmeyle; train + val, 150 dönem.
+  AUTSL ayrılmış test (443 klip): orta pencere 0,833, son pencere 0,849; boşta yanlış alarm %22 → %3,0.
+  Kart taklidi 16 bit 0,835 / 0,849, 8 bit 0,835 / 0,851. Derleme TIDL 11_00_06_00 (başlık `29 04 25 20`).
+- **Canlı kamera:** IMX500 (ISP + MSC hattı, IMX219 DCC'sinin birim CCM'li kopyası), tarayıcıda MJPEG ya da VPU ile
+  H.264 yayını.
+- **Rapor:** [docs/AUTSL_Egitim_Raporu.pdf](docs/AUTSL_Egitim_Raporu.pdf) (veri, eğitim, parametre taraması,
+  derleme, kart uyumluluğu); `docs/autsl_rapor/rapor_olustur.py` raporu sonuç dosyalarından üretir.
+
+Daha eski belgeler ASL dönemine aittir (beş ASL kelimesi: computer, drink, go, help, who):
+[FINAL_MODEL.md](FINAL_MODEL.md), [Final_Model.pdf](Final_Model.pdf), [docs/SONUCLAR.md](docs/SONUCLAR.md)
+(v1 → v2 kararlarının etkisi; ör. 7,5 ile 15 FPS arasında anlamlı fark yok), [docs/BENIOKU.md](docs/BENIOKU.md)
+(geliştirici kılavuzu; komutlar bu klasörde de geçerli).
 
 ## Kartta (T3 Gemstone O1)
 
-Gereken: referans ortam, T3 Gemstone OS + t3-gem-o1-edgeai **11.0**. Modeller TI edgeai-tidl-tools 11_00_06_00 ile
-derlendi; kartın Edge AI SDK sürümü 11.0 değilse derlenmiş dosyalar yüklenmez.
+Gereken: T3 Gemstone OS + `t3-gem-o1-edgeai` 11.0; modeller TIDL 11_00_06_00 ile derlendi.
 
-1. Repoyu al ve klasöre gir:
+```bash
+cd isaret_dili_v2
+sudo pip3 install av==13.1.0
+sudo python3 kart_tani.py benim_testlerim --onnx onnx --artifacts artifacts_16 --sonuc cikti/sonuc.json
+```
 
-   ```bash
-   git clone -b isaret-dili-final-model https://github.com/huseyinteeke/t3gemstoneplayground
-   cd t3gemstoneplayground/isaret_dili_v2
-   pip3 install av==13.1.0
-   ```
-
-2. Test videolarını `benim_testlerim/<kelime>/` klasörlerine koy (`computer`, `drink`, `go`, `help`, `who`;
-   .mp4, .mov, .avi, .mkv, .webm, .m4v). Klasör adı videonun doğru cevabıdır.
-
-3. Çalıştır:
-
-   ```bash
-   sudo python3 kart_tani.py benim_testlerim --onnx onnx --artifacts artifacts_16 --sonuc cikti/sonuc.json
-   ```
-
-   Tek video için: `sudo python3 kart_tani.py video.mp4 --onnx onnx --artifacts artifacts_16`
-
-4. Hızlandırıcıların katkısını görmek için aynı komutu bir kez `--arm` (ölçekleme VPAC yerine A53'te) ve bir kez
-   `--cpu` (modeller C7x yerine A53'te) ile tekrarla.
-
-**Geri gönderilecekler:** ekrandaki son satırlar (doğruluk, kare başına süreler, işlenen FPS, VPAC'ın eğitimdeki
-taklitle farkı) ve `cikti/sonuc.json`.
-
-Bilinen durumlar: VPAC kullanılamazsa uyarı verip ölçeklemeyi A53'te yapar (sonuc.json'a yazılır). İlk çalıştırmada
-modellerin yüklenmesi birkaç saniye sürer.
+Test videoları `benim_testlerim/<kelime>/` klasörlerine (klasör adı doğru cevaptır; videolar git'e girmez).
+`--arm`: ölçekleme A53'te, `--cpu`: modeller A53'te (hızlandırıcıların katkısı).
 
 ## Canlı kamera (`canli_tani.py`)
 
@@ -133,12 +133,16 @@ Kartın nicemlenmiş modelleriyle tahmin (Ubuntu/WSL, TI ortamı) ve eski modell
 | `kart_tani.py`, `ortak.py`, `tanima.py` | Kartta çalışan kod |
 | `canli_tani.py`, `kamera.py`, `h264_yayin.py` | Canlı kamera: tanıma, kamera kaynakları, H.264 yayını |
 | `onnx/` | zaman, el ve iskelet modeli (ONNX; girişler NV12) |
-| `artifacts_16/` | Kart için derlenmiş modeller (TIDL; zaman ve el 16 bit, iskelet 8 bit) |
+| `artifacts_16/`, `artifacts_8/` | Kart için derlenmiş modeller (TIDL 11_00_06_00; `_8`: zaman modeli INT8). `nicem_test.json`: kart taklidi doğruluğu |
 | `zaman_modeli.pt`, `siniflar.txt` | Eğitilmiş zaman modeli (PyTorch), sınıf sırası |
 | `test_et.py`, `poz_doldur.py`, `emule_et.py` | PC'de test ve kart taklidi |
 | Diğer `.py` dosyaları | Veri, özellik çıkarma, eğitim, derleme ([docs/BENIOKU.md](docs/BENIOKU.md)) |
 | `benim_testlerim/` | Test videoları buraya (git'e eklenmez, aşağıya bak) |
-| `docs/` | Ayrıntılı kılavuz, bütün ölçümler, belge görselleri |
+| `docs/` | Ayrıntılı kılavuz, ölçümler, AUTSL raporu, görseller |
+| `autsl_indir.py`, `kopya_bul.py`, `kopyalar.json`, `haric.json` | AUTSL indirme; aynı videonun kopyalarını bulma (gruplu bölmede kullanılır) |
+| `parametre_tara.py`, `tarama.jsonl` | Parametre taraması ve sonuçları (raporda) |
+| `egitim_cikti.txt`, `egitim_sonuc.json`, `derle_cikti_*bit.txt` | Son eğitimin ve derlemenin çıktıları (raporda) |
+| `nicem_test.py`, `vpac_kontrol.py`, `eski.py` | Nicemleme testi, VPAC kontrolü, v1 modeliyle karşılaştırma |
 
 **Videolar git'e eklenmez:** repo herkese açık ve test videolarında yüz var (kişisel veri).
 `benim_testlerim/.gitignore` video dosyalarını yok sayar; videoları karta USB ya da Drive ile kopyalayın.
