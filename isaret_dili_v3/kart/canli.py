@@ -36,12 +36,10 @@ except ImportError:  # yarışma paketi: src/ düz, gerekmez
 import argparse
 import collections
 import json
-import os
 import signal
 import sys
 import threading
 import time
-from pathlib import Path
 
 import numpy as np
 
