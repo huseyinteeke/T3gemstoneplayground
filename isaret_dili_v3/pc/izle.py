@@ -1,10 +1,11 @@
-# izle.py — MacBook'ta (ya da başka bir bilgisayarda) canlı izleme: kamerayı açar, görüntüyü karta gönderir,
+# izle.py — bilgisayarda (Windows; Linux ve macOS'ta da çalışır) canlı izleme: kamerayı açar, görüntüyü karta gönderir,
 # kartın sonuçlarını kendi görüntüsünün üzerine çizer: iskelet noktaları, el kırpma kutuları, el noktaları,
 # o anki tahmin (ilk 3 sınıf) ve tanınan son kelime.
 #
-# Kurulum (bir kez):  brew install ffmpeg   ve   pip3 install opencv-python numpy
+# Kurulum (bir kez, PowerShell):  winget install Gyan.FFmpeg   ve   py -m pip install opencv-python numpy
 # Önce kartta:        sudo python3 kart/canli.py "tcp://0.0.0.0:5000?listen=1"
-# Sonra burada:       python3 pc/izle.py KART_IP            (ör. python3 pc/izle.py 192.168.1.245)
+# Sonra burada:       py pc/izle.py KART_IP            (ör. py pc/izle.py 192.168.137.174)
+# Bağlantıları bilgisayar açar (kartın 5000 ve 5001 portlarına): güvenlik duvarı kuralı gerekmez.
 #
 # Görüntü, sonucu karttan gelen kareyle eşlenir (kare numarasıyla): çizimler tam o karenin üzerindedir, görüntü
 # yalnızca gecikme kadar (ağ + işleme, ekranda yazar) geriden gelir. Çıkış: pencerede q ya da Esc. a: ayna aç/kapa.
@@ -157,8 +158,9 @@ class Kamera:
             self.video_fps = None
         tamam, kare = self.kap.read()
         if not tamam:
-            raise SystemExit("Kamera açılamadı. macOS: Sistem Ayarları > Gizlilik ve Güvenlik > Kamera'da Terminal'e "
-                             "izin verin; başka bir program kamerayı kullanıyorsa kapatın.")
+            raise SystemExit("Kamera açılamadı. Windows: Ayarlar > Gizlilik ve güvenlik > Kamera'da masaüstü "
+                             "uygulamalarının kameraya erişimine izin verin; başka bir program kamerayı kullanıyorsa "
+                             "kapatın; başka kamera için --kamera 1.")
         self.son = (kare, time.monotonic(), 0)      # (görüntü, yakalanma anı, sıra)
         self.bitti = False
         self.kosul = threading.Condition()

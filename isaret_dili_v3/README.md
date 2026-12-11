@@ -118,20 +118,31 @@ yollarını buna göre arar.
 | [teslim/takim_README.md](teslim/takim_README.md) | Yarışma paketinin README taslağı |
 | [UCUNCU_TARAF.md](UCUNCU_TARAF.md) | Üçüncü taraf modeller ve veri seti, lisansları |
 
-## Bilgisayardan canlı izleme (MacBook kamerası -> kart)
+## Bilgisayardan canlı izleme (bilgisayarın kamerası -> kart)
 
 Kartın kamerası yerine bilgisayarın kamerası: `pc/izle.py` görüntüyü karta gönderir, kartın sonuçlarını kendi
 görüntüsünün üstüne çizer.
 
-```bash
-# Bilgisayarda bir kez (macOS):
-brew install ffmpeg
-python3 -m venv ~/izle_env && ~/izle_env/bin/pip install opencv-python numpy
-# Önce kartta ("Akış bekleniyor" yazısını bekle):
-sudo python3 kart/canli.py "tcp://0.0.0.0:5000?listen=1"
-# Sonra bilgisayarda, repo klasöründe:
-~/izle_env/bin/python pc/izle.py <kart-IP>
+Bilgisayarda bir kez (Windows PowerShell; ffmpeg'i kurduktan sonra terminali yeniden aç):
+
+```powershell
+winget install Gyan.FFmpeg
+py -m venv $HOME\izle_env
+& $HOME\izle_env\Scripts\pip install opencv-python numpy
 ```
+
+Önce kartta ("Akış bekleniyor" yazısını bekle), sonra bilgisayarda repo klasöründe:
+
+```bash
+sudo python3 kart/canli.py "tcp://0.0.0.0:5000?listen=1"
+```
+
+```powershell
+& $HOME\izle_env\Scripts\python pc\izle.py <kart-IP>
+```
+
+Bağlantıları bilgisayar açar (kartın 5000 ve 5001 portları); Windows güvenlik duvarına kural gerekmez. Kamera
+açılmazsa: Ayarlar > Gizlilik ve güvenlik > Kamera'da masaüstü uygulamalarına izin ver.
 
 Pencerede `q`: çıkış, `a`: ayna. Kart sonuçlarını test videolarının üstüne çizmek için: `kart/kart_tani.py ...
 --kareler cikti/kareler.json`, sonra bilgisayarda `pc/ciz_video.py` (kullanımı betiğin başında).

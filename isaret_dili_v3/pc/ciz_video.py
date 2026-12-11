@@ -1,11 +1,11 @@
-# ciz_video.py — kart testinin sonuçlarını test videolarının üzerine çizer (MacBook'ta ya da PC'de çalışır).
+# ciz_video.py — kart testinin sonuçlarını test videolarının üzerine çizer (bilgisayarda çalışır).
 # Her kareye: iskelet, el kutuları ve el noktaları (kartın bulduğu), kartın o karedeki işleme süresi ve FPS'i,
 # zaman modelinin o anki ilk 3 tahmini (son 2 sn'lik pencere); videonun sonunda kartın kararı (doğru/yanlış).
 #
 # 1) Kartta (her kelimeden 1 video, yarım dakika kadar):
 #      sudo python3 kart/kart_tani.py ~/kart_testi/etiketli --orneklem 1 --kareler cikti/kareler.json
-# 2) Bilgisayarda:  scp gemstone@KART_IP:~/t3gemstoneplayground/isaret_dili_v3/cikti/kareler.json ~/
-#      python3 pc/ciz_video.py ~/kareler.json ~/Downloads/kart_testi/etiketli ~/kart_videolari
+# 2) Bilgisayarda (PowerShell):  scp gemstone@KART_IP:~/playground/isaret_dili_v3/cikti/kareler.json ~\
+#      py pc/ciz_video.py ~\kareler.json ~\Downloads\kart_testi\etiketli ~\kart_videolari
 #    Çıktı: her video için <kelime>_<video>.mp4 ve hepsi arka arkaya hepsi.mp4.
 # Gerekenler: izle.py aynı klasörde, opencv-python ve numpy (izle.py'nin ortamı yeter).
 #
@@ -50,7 +50,7 @@ class Yazici:
             self.cv = cv2.VideoWriter(str(yol), cv2.VideoWriter_fourcc(*kod), fps, boyut)
             if self.cv.isOpened():
                 return
-        raise SystemExit(f"{yol} yazılamadı: ffmpeg kurun (brew install ffmpeg)")
+        raise SystemExit(f"{yol} yazılamadı: ffmpeg kurun (winget install Gyan.FFmpeg)")
 
     def write(self, g):
         if self.ffmpeg:

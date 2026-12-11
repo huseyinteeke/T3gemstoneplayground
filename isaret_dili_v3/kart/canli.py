@@ -3,19 +3,21 @@
 # modeli son 32 kareye (2,1 s) saniyede 5 kez bakar; son 3 kararın ortalaması bir kelimede eşiği geçince kelime
 # ekrana yazılır. Aynı kelime, arada "işaret yok" olmadan tekrar yazılmaz.
 #
-# Görüntülü izleme: MacBook'ta izle.py kamerayı açar, karta gönderir ve karttan gelen sonuçları (iskelet, el kutuları
+# Görüntülü izleme: bilgisayarda pc/izle.py kamerayı açar, karta gönderir ve karttan gelen sonuçları (iskelet, el kutuları
 # ve noktaları, o anki tahmin) kendi görüntüsünün üzerine çizer. Sonuçlar 5001 portundan gönderilir (--sonuc-portu).
 # Ağ akışı bitince canli.py yeni bağlantıyı bekler: izle.py yeniden başlatılabilir.
 #
 # Kaynaklar:
-#   tcp://0.0.0.0:5000?listen=1    ağdan akış (MacBook kamerası; MacBook'taki komut aşağıda). Önce kartta başlat.
+#   tcp://0.0.0.0:5000?listen=1    ağdan akış (bilgisayarın kamerası; pc/izle.py ya da aşağıdaki ffmpeg). Önce kartta başlat.
 #   /dev/video0                    karta takılı USB kamera (V4L2)
 #   video.mp4                      dosya: her kare işlenir (deneme); --gercek-zaman ile kamera gibi oynatılır
 #
-# MacBook'ta (bir kez: brew install ffmpeg), kartta canli.py başladıktan sonra, KART_IP yerine kartın adresi:
-#   ffmpeg -f avfoundation -framerate 30 -video_size 1280x720 -i "0:none" -c:v libx264 -preset ultrafast \
+# izle.py'siz, yalnız ffmpeg ile (Windows PowerShell; bir kez: winget install Gyan.FFmpeg). Kameranın adı:
+#   ffmpeg -list_devices true -f dshow -i dummy
+# Kartta canli.py başladıktan sonra, KAMERA ve KART_IP yerine kendi değerleriniz:
+#   ffmpeg -f dshow -framerate 30 -video_size 1280x720 -i video="KAMERA" -c:v libx264 -preset ultrafast `
 #          -tune zerolatency -g 15 -b:v 3M -f mpegts "tcp://KART_IP:5000"
-#   (Kamera izni istenirse Terminal'e verin. ffmpeg'in kamera görüntüsü ayna değildir: eğitimdekiyle aynı.)
+#   (ffmpeg'in kamera görüntüsü ayna değildir: eğitimdekiyle aynı.)
 #
 # Kullanım:
 #   sudo python3 kart/canli.py "tcp://0.0.0.0:5000?listen=1"
@@ -75,7 +77,7 @@ class Kaynak:
                 secenek["video_size"] = kamera_boyutu
             self.kap = av.open(adres, format="v4l2", options=secenek)
         elif self.canli:
-            print(f"Akış bekleniyor: {adres} (MacBook'ta ffmpeg komutunu şimdi başlatın)", flush=True)
+            print(f"Akış bekleniyor: {adres} (bilgisayarda izle.py'yi şimdi başlatın)", flush=True)
             # küçük alma arabelleği: kart yetişemezse gecikme ağda birikmesin
             secenek = {"fflags": "nobuffer", "flags": "low_delay", "recv_buffer_size": "65536",
                        "probesize": "200000", "analyzeduration": "200000"}
