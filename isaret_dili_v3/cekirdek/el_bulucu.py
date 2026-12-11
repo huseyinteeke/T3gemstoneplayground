@@ -229,6 +229,22 @@ def el_kutulari_dedektor(tespitler, noktalar=None, kisi_kutu=None, onceki=None, 
     return sonuc
 
 
+def el_kutulari_iskelet_takip(noktalar, onceki):
+    """Avuç bulucusuz yol (iskelet + takip): önce önceki karenin el noktalarından kutu (noktalardan_kutu), el
+    kaybolunca iskelet kutusu (ortak.el_kutulari, tanima.py'nin "iskelet" yoluyla aynı). onceki: [sol, sağ] el
+    noktaları (21 x 2, 640 px) ya da None. Dönüş [sol, sağ] (cx, cy, kenar, açı) | None."""
+    takip = [noktalardan_kutu(o) if o is not None else None for o in (onceki or (None, None))]
+    isk = ortak.el_kutulari(noktalar) if noktalar is not None else (None, None)
+    sonuc = [None, None]
+    for kaynak in (takip, isk):
+        for e in range(2):
+            if sonuc[e] is None and kaynak[e] is not None:
+                diger = sonuc[1 - e]
+                if diger is None or not _cakisir(kaynak[e], diger):     # aynı el iki kez kullanılmaz
+                    sonuc[e] = kaynak[e]
+    return sonuc
+
+
 def avuc_girisi_numpy(Y, UV):
     """avuc.onnx'in ön kısmının numpy karşılığı (kontrol için): 640x640 NV12 -> [1, 3, 192, 192] RGB 0..1."""
     from avuc_hazirla import olcek_matrisi
