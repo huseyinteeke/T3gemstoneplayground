@@ -1,6 +1,6 @@
 # İskeletten bağımsız el bulucu (avuç bulucu)
 
-Sorun (docs/KART_DEVIR_NOTU.md): kartın kamerası yakın ve alçakken dirsekler kadraj dışında kalıyor. Eski yol
+Sorun ([SORUNLAR.md](SORUNLAR.md)): kartın kamerası yakın ve alçakken dirsekler kadraj dışında kalıyor. Eski yol
 (`ortak.el_kutulari`) el kutusunu dirsek -> bilek yönünden kurduğu için dirsek yokken kutu yanlış yere, çoğunlukla
 avucun altına düşüyor ve el modeli eli kaybediyor. 8 bit nicemleme ya da iskelet modeli sorunun nedeni değil.
 
@@ -81,15 +81,17 @@ Gruplu çapraz doğrulama (37 işaretçi, 5 kat, 2 tohum, 60 dönem): S4 0,851; 
 "el var" eşiği 0,4: 0,850; 0,3: 0,849. Farklar tohumlar arası farktan (~1,3 puan) küçük: AUTSL doğruluğu düşmedi,
 eşik 0,5'te kaldı. Zaman modeli derlemesi: 30/31 düğüm C7x'te (son Gemm bilerek A53'te), kart taklidinde 50/50 aynı karar.
 
-## Açık iş: avuç bulucunun kart taklidi
+## Açık iş: avuç bulucu kartta takılıyor (11 Aralık 2026)
 
 Avuç bulucu 1 alt grafikte, 144/144 düğüm C7x'te derlendi (8 bit, ön kısım ve çıkışlar 16 bit; başlık 29 04 25 20).
-TIDL derlerken her PReLU için "bias cannot be found ... Random bias" uyarısı veriyor. Etkisi PC'deki TIDL taklidiyle
-ölçülemedi: taklit bu modelde kare başına dakikalar sürüyor (gövde tek başına da). Kartta ilk iş:
-`python3 kart/kart_tani.py benim_testlerim` çıktısındaki el bulma oranı ve `kare_basina_avuc_ms`; `--el-bulucu iskelet`
-ile karşılaştır. Avuç tespitleri saçma çıkarsa PReLU'yu Relu + Mul (eğim) + Add ile yeniden yazıp derle
-(`avuc_hazirla.py`, `mediapipe()`), ya da avucu 16 bit derle. Betikler: ~/isaret_v3_calisma/betikler/ (avuc_emu*.py,
-govde_test.py, PC'ye özel).
+TIDL derlerken her PReLU için "bias cannot be found ... Random bias" uyarısı veriyor; PC'deki TIDL taklidi bu modelde
+kare başına dakikalar sürdüğü için etkisi ölçülemedi.
+
+Kartta denendi: `--el-bulucu avuc` ile **ilk karede C7x çağrısı geri dönmüyor** (0 FPS). Bu yüzden kart betiklerinde
+varsayılan iskelet yolu. Yapılacak: PReLU'yu Relu + Mul (eğim) + Add ile yeniden yazıp derlemek
+(`derleme/avuc_hazirla.py`, `mediapipe()`) ya da avucu 16 bit derlemek; sonra kartta
+`sudo python3 kart/kart_tani.py <videolar> --el-bulucu avuc` ile el bulma oranı ve `kare_basina_avuc_ms`,
+`--el-bulucu iskelet` ile karşılaştırma. Taklit betikleri PC'de, git dışında (~/isaret_v3_calisma/betikler/).
 
 ## Yeniden üretme
 

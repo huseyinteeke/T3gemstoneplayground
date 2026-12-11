@@ -69,7 +69,7 @@ sudo python3 olcum/calistir.py --takim isaret-dili
 - **Eğitim süreci:** PC'de (PyTorch), 200 dönem; veri çoğaltma: hız değişimi, ayna, afin dönüşüm, el düşürme,
   zaman maskesi, mixup. Önce PC'de iskelet ve el modelleriyle özellikler çıkarılır (`ozellik_cikar.py`), sonra
   zaman modeli eğitilir (`egit.py`) ve ONNX'e aktarılır (`disari_aktar.py`). İskelet ve el modelleri yeniden
-  eğitilmedi. Betikler ve sırası: `training/` ve `docs/BENIOKU.md`.
+  eğitilmedi. Betikler ve sırası: `training/` ve `docs/GELISTIRME.md`.
 - **Hızlandırıcıya derleme:** TI edgeai-tidl-tools 11_00_06_00 (`training/derle.py`), kalibrasyon için gerçek
   kareler (`training/kalibrasyon_hazirla.py`). İskelet 8 bit (TI'ın karışık hassasiyet ayarlarıyla); el modeli
   karışık (kırpma ve çıkış katmanları 16 bit, gövde 8 bit); zaman modeli 16 bit. Derlenmiş modeller kartta

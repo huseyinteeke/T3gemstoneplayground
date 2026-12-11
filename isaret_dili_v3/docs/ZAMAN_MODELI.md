@@ -1,4 +1,4 @@
-# Zaman modelinin iyileştirilmesi (10 Aralık 2026)
+# Zaman modeli: S5'ten S6b'ye (10 Aralık 2026)
 
 Hedef: 0,95 doğruluk. Başlangıç S5 (AUTSL test genel 0,887). Sonuç S6b + kesilmiş kadraj: tam kadraj 0,953,
 kart gibi kesilmiş kadraj 0,951.
