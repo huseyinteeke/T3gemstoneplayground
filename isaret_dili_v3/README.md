@@ -33,8 +33,8 @@ sudo pip3 install av==13.1.0                                  # bir kez (kod sud
 sudo BIND=<kart-IP> python3 kart/canli_tani.py
 ```
 
-Sık kullanılan seçenekler: `--profil` (kare süresinin dökümü), `--senkron` (noktalar tam elin üstünde, görüntü biraz
-gecikmeli), `--poz-ust 800` (kısa pozlama: aydınlık ortamda daha keskin), `--esik 0.7` (daha az yanlış kelime).
+Sık kullanılan seçenekler: `--profil` (kare süresinin dökümü), `--no-senkron` (ekranda modelin işlediği kare yerine
+kameranın en son karesi: daha akıcı ama noktalar hızlı harekette geride), `--poz-ust 800` (kısa pozlama: aydınlık ortamda daha keskin), `--esik 0.7` (daha az yanlış kelime).
 Bütün seçenekler ve kameranın ayrıntıları: [docs/KART.md](docs/KART.md).
 
 **Video dosyaları** (doğruluk, FPS, gecikme ve `sonuc.json`):

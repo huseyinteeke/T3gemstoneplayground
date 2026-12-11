@@ -40,7 +40,7 @@ FPS'i, kare süresi (iskelet, el, elin A53 payı) ve kameranın pozlama/kazanç 
 | `--oto-poz` | yazilim | `2a`: TI'ın 2A'sı + kazanç çevirici (eski yol, titreyebilir) |
 | `--karar-her` | 2 | Zaman modeli kaç karede bir çalışır (2: saniyede ~7 karar) |
 | `--esik`, `--el-esik`, `--yok-kayma`, `--yumusat` | | Karar ayarları: yanlış kelime çoksa `--esik 0.7`; kelime kaçıyorsa `--yok-kayma 1` |
-| `--senkron` | kapalı | Ekranda hesaplanan kare gösterilir: noktalar elin tam üstünde, görüntü ~0,2 s gecikmeli |
+| `--senkron` | açık | Ekranda modelin işlediği kare gösterilir: noktalar elin tam üstünde, görüntü ~0,2 s gecikmeli ve ~15 FPS. `--no-senkron`: kameranın en son karesi (daha akıcı, noktalar hızlı harekette geride) |
 | `--profil` | kapalı | Her raporda kare işleminin adım adım süreleri |
 | `--dondur`, `--ayna` | | Görüntüyü döndür / aynala |
 | `--kaynak video.mp4` | | Kamera yerine video (deneme). `--cpu` ile root'suz çalışır |

@@ -248,8 +248,10 @@ def main():
     ap.add_argument("--onnx", default=str(MODEL_ONNX))
     ap.add_argument("--artifacts", default=str(MODEL_ARTIFACTS))
     ap.add_argument("--profil", action="store_true", help="her raporda kare işleminin parça parça sürelerini yaz")
-    ap.add_argument("--senkron", action="store_true",
-                    help="ekranda çizimi hesaplanan kareyi göster: noktalar elin tam üstünde, ama ekran ~işlenen FPS'te ve ~0,2 s gecikmeli akar")
+    ap.add_argument("--senkron", action=argparse.BooleanOptionalAction, default=True,
+                    help="ekranda modelin işlediği kare gösterilir (varsayılan): noktalar elin tam üstünde, ekran ~işlenen "
+                         "FPS'te ve ~0,2 s gecikmeli. --no-senkron: kameranın en son karesi, son sonuçlarla (daha akıcı, "
+                         "noktalar hızlı harekette elin biraz gerisinde)")
     ap.add_argument("--oto-poz", default="yazilim", choices=("yazilim", "2a"),
                     help="otomatik pozlama: yazilim (varsayılan; titremesiz, üst sınır --poz-ust) ya da 2a (TI 2A + kazanç çevirici; titreyebilir)")
     ap.add_argument("--poz-ust", type=int, default=2615,
