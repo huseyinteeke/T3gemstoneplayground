@@ -25,6 +25,9 @@ import cv2
 import numpy as np
 
 KOK = Path(__file__).resolve().parent
+# Modeller: bu klasörde (repo düzeni: onnx/, artifacts_16/) ya da yarışma paketinde ../model/ (onnx/, artifacts/)
+MODEL_ONNX = KOK / "onnx" if (KOK / "onnx").is_dir() else KOK.parent / "model" / "onnx"
+MODEL_ARTIFACTS = KOK / "artifacts_16" if (KOK / "artifacts_16").is_dir() else KOK.parent / "model" / "artifacts"
 import ortak    # noqa: E402
 import tanima   # noqa: E402
 import kamera   # noqa: E402
@@ -234,8 +237,8 @@ def main():
     ap.add_argument("--ccm-ozgun", action="store_true", help="IMX219'un renk matrisini olduğu gibi kullan (eski)")
     ap.add_argument("--wb-kapali", action="store_true", help="imx500-isp: yazılım beyaz dengesini kapat")
     ap.add_argument("--dcc", default="1920x1080", choices=("1920x1080", "1640x1232"), help="imx500-isp: ödünç DCC")
-    ap.add_argument("--onnx", default=str(KOK / "onnx"))
-    ap.add_argument("--artifacts", default=str(KOK / "artifacts_16"))
+    ap.add_argument("--onnx", default=str(MODEL_ONNX))
+    ap.add_argument("--artifacts", default=str(MODEL_ARTIFACTS))
     ap.add_argument("--profil", action="store_true", help="her raporda kare işleminin parça parça sürelerini yaz")
     ap.add_argument("--senkron", action="store_true",
                     help="ekranda çizimi hesaplanan kareyi göster: noktalar elin tam üstünde, ama ekran ~işlenen FPS'te ve ~0,2 s gecikmeli akar")

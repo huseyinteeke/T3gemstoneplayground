@@ -16,7 +16,8 @@ import ortak
 from ortak import KELIMELER
 
 KAYNAK = Path(__file__).resolve().parent
-SRC = ["kart_tani.py", "ortak.py", "tanima.py", "el_bulucu.py", "avuc_hazirla.py"]
+SRC = ["kart_tani.py", "canli_tani.py", "kamera.py", "ortak.py", "tanima.py", "el_bulucu.py", "avuc_hazirla.py",
+       "hiz_olc.py", "olcum.py"]
 TRAINING = ["ortak.py", "tanima.py", "autsl_indir.py", "poz_hazirla.py", "el_hazirla.py", "ozellik_cikar.py",
             "karsilastir.py", "egit.py", "disari_aktar.py", "test_et.py", "kalibrasyon_hazirla.py", "ti_kurulum.sh",
             "derle.py", "emule_et.py", "onbellek_doldur.py", "paketle.py", "takim_README.md",
@@ -27,9 +28,10 @@ DEGERLENDIR = """#!/usr/bin/env bash
 # Değerlendirme: test-seti/goruntuler/<kelime>/<video> videolarını kartta tanır, $CIKTI_DIZINI/sonuc.json yazar.
 # Çözme A53'te (PyAV), ölçekleme VPAC'ta (tiovxmultiscaler), renk dönüşümü + normalizasyon + modeller C7x'te.
 # Metrik: doğruluk (top-1). FPS: saniyede işlenen kare (çözme dahil). Gecikme: kare başına ölçekleme + modeller.
+# El kırpması iskelet yolundan (--el-bulucu iskelet): 8 bit avuç bulucu Edge AI 11.0 kartında ilk karede takılıyor.
 set -euo pipefail
 cd "${TAKIM_DIZINI:-$(dirname "$0")}"
-python3 src/kart_tani.py "${TEST_SETI:-test-seti}" --sonuc "${CIKTI_DIZINI:-cikti}/sonuc.json"
+python3 src/kart_tani.py "${TEST_SETI:-test-seti}" --el-bulucu iskelet --sonuc "${CIKTI_DIZINI:-cikti}/sonuc.json"
 """
 
 REQUIREMENTS = """# Referans ortamdaki numpy ve onnxruntime (TIDL'li) kullanılır; onnxruntime buraya yazılmaz.
@@ -45,7 +47,7 @@ Video sınıflandırma; biçim, Test Seti Biçimleri sayfasındaki sınıflandı
 
 ```
 test-seti/
-├── siniflar.txt           20 Türk İşaret Dili kelimesi + isaret_yok (modelin sınıf sırası)
+├── siniflar.txt           19 Türk İşaret Dili kelimesi + isaret_yok (modelin sınıf sırası)
 └── goruntuler/
     ├── selam/             bu kelimenin işaret dili videoları (.mp4)
     ├── ...
@@ -95,6 +97,8 @@ def main():
     for f in TRAINING:
         if (KAYNAK / f).exists():
             shutil.copy2(KAYNAK / f, hedef / "training" / f)
+    if (KAYNAK / "LICENSES").is_dir():                 # üçüncü taraf lisans metinleri (UCUNCU_TARAF.md bağlantı verir)
+        shutil.copytree(KAYNAK / "LICENSES", hedef / "docs" / "LICENSES", dirs_exist_ok=True)
     for f in BELGELER:
         if (KAYNAK / f).exists():
             shutil.copy2(KAYNAK / f, hedef / "docs" / Path(f).name)
