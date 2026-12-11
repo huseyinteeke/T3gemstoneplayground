@@ -383,6 +383,9 @@ def main():
               f"el başına %{100 * el_orani[1]:.1f}")
     print(f"\n{islenen} kare işlendi, {toplam_s:.1f} s: {fps:.1f} kare/s (çözme aynı anda, dahil; videodan "
           f"{ortak.HEDEF_FPS:g} FPS'te kare seçilir)")
+    if tanici.el_bulucu == "iskelet_takip_avuc" and tanici.avuc_sayac[1]:
+        c, t = tanici.avuc_sayac
+        print(f"Avuç bulucu (yalnız kayıpta): {c}/{t} karede çalıştı (%{100 * c / t:.1f})")
     el_ad = "A53 kırpma + C7x_1 el modeli" if a.a53_kirpma else "A53 ağırlıklar + C7x_1 kırpma ve el modeli"
     print(f"Kare başına: ölçekleme {np.mean(olcek_ms):.1f} ms, iskelet + avuç (C7x_2) {s[:, 0].mean():.1f} ms "
           f"(avuç {s[:, 4].mean():.1f} ms), "

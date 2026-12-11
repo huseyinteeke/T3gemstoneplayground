@@ -128,30 +128,39 @@ kutu kenarının yarısı içinde en yakın eşleşme):
 - `avuc_a` kartta takılmayı ayırmak için (PRelu mu, dolgu mu): 81 düğüm A53'te, yavaş olur.
 - 8 bitte "Invalid Layer Name on_/renk/Conv_output_0, on_/Transpose_output_0": 16 bit listesindeki iki ön kısım
   adı TIDL'in birleştirdiği katmanlarda yok (bugünkü derlemede de var).
-- Kart tarafı: `--el-bulucu avuc` için model `onnx/avuc_c.onnx`, derleme `artifacts_16/avuc_c16` (ya da `avuc_c`)
-  olarak verilmeli; `cekirdek/tanima.py` ve `kart/` kart tarafında bağlanacak.
+- Kart tarafı: `iskelet_takip_avuc` için `onnx/avuc_d.onnx` + `artifacts_16/avuc_d` (aşağıdaki bölüm).
 
-### Kartta sonuç (11 Aralık 2026)
+### Kartta sonuç (11 Aralık 2026): `avuc_d` ve `iskelet_takip_avuc`
 
-`sudo python3 deneyler/avuc_kart_dene.py <video> --artifacts artifacts_16/<derleme> --onnx onnx/avuc_c.onnx --kare 20`,
-5 AUTSL test klibi (anne, içmek, selam, tamam, işaret yok; 4 ayrı imzacı), float'ın 183 avucuna göre:
+`avuc_c`/`avuc_c16` kartta yanlış sonuç veriyordu (183 avuçtan 21 ve 3). Kesit deneyi (`onnx/avuc_kes/`,
+`deneyler/ara_karsilastir.py`) bozulmanın ilk kesitte, giriş hazırlığındaki `A·Y·Aᵀ` MatMul küçültmesinde
+başladığını gösterdi (taklitte doğru, kartta yanlış). Küçültme modelden çıkarıldı: A53'te `cv2.resize(INTER_AREA)`
+(`el_bulucu.avuc_girisi_192`, ~0,3 ms), yeni model `onnx/avuc_d.onnx` (`avuc_hazirla.py --dis-kucultme`; kesitleri
+`onnx/avuc_kes_d/`). Kartta bütün kesitler float ile aynı (korelasyon ≥ 0,998).
 
-| Derleme | Kartta | Süre (C7x_2, kopyalama dahil) | Kartın bulduğu avuç | IoU > 0,5 | Logit farkı (skor > 0,1 çapalar) |
-|---|---|:---:|:---:|:---:|:---:|
-| `avuc_c16` | açılıyor, ilk çağrı dönüyor | 54 ms | 21 | 3 | 5–10 |
-| `avuc_c` | açılıyor, ilk çağrı dönüyor | 27 ms | 3 | 1 | 7–10 |
-| `avuc_a` | açılmıyor (`TIVX_CMD_NODE_CREATE failed`, çok alt grafik) | – | – | – | – |
+`sudo python3 deneyler/avuc_kart_dene.py <video> --artifacts artifacts_16/avuc_d --onnx onnx/avuc_d.onnx --kare 20`,
+5 AUTSL klibi, float'ın 185 avucuna göre:
 
-- **Takılma çözüldü** (asimetrik dolgu ve PReLU yeniden yazımıyla), ama **kart taklitten farklı hesaplıyor**:
-  taklitte 30/31 bulan `avuc_c16` kartta neredeyse hiç bulmuyor. Kartın optimize C7x çekirdeklerinden biri bu
-  modelde yanlış (şüpheli: 7×7 adım-2 depthwise). İskelet ve el modelleri kartta taklitle aynı; kurulum doğru.
-- Süre simülatörün tahmininden çok uzun (8 bit: 17,4 ms tahmin, 27 ms ölçüm). İskelet (~45 ms) ile aynı çekirdekte
-  her karede çalışırsa ~14 FPS: düzelirse yalnız el kaybolunca ve bilek kadrajdayken çalıştırılacak.
-- Katman izi (`debug_level 3`) kartta C7x_2'yi kilitledi; bütün kablolar çıkarılınca düzeldi (SORUNLAR.md).
-- **Sıradaki:** WSL `avuc_c.onnx`'i ara noktalarda keser (`onnx/avuc_kes/NN_ad.onnx`: ön işleme, ilk evrişim, her
-  dw, son özellik, tam), 16 bit derler (`artifacts_16/avuc_kes/NN_ad/`), taklitte doğrular. Kartta
-  `sudo python3 deneyler/ara_karsilastir.py <video>` her kesiti float ile karşılaştırır (göreli fark, korelasyon);
-  ilk bozulan kesit hatalı katmanı gösterir, o katman başka biçimde yazılır.
+| Derleme | Kartın bulduğu | Ort. IoU | Süre (C7x_2, kopyalama dahil) |
+|---|---|---|---|
+| `artifacts_16/avuc_d` (16 bit) | **183/185** | 0,96 | 48 ms |
+| `artifacts/avuc_d` (8 bit) | 120/185 | 0,49 | 20 ms |
+
+8 bit kullanılamıyor. 16 bit tam doğrulukta ama iskeletle aynı çekirdekte (C7x_2) art arda: avuçlu kare ~114 ms.
+Bu yüzden yalnız kayıpta çalışıyor: **`--el-bulucu iskelet_takip_avuc`** (takip → avuç → iskelet kutusu; avuç bulucu
+yalnız takibi kaybolmuş bir elin bileği iskelette görünüyorsa; avuç bulamazsa sonraki 5 karede susar,
+`tanima.AVUC_BEKLE`).
+
+| Kartta, 5 AUTSL klibi | `iskelet_takip` | `iskelet_takip_avuc` |
+|---|---|---|
+| Doğru | 4/5 | **5/5** |
+| El başına bulma | %86,3 | %88,7 |
+| Hız (kart_tani, çevrimdışı) | ~18,5 FPS | ~14,3 FPS (avuç karelerin %20–30'unda) |
+
+Canlı kamera, 15 dakika (12 954 kare): median **14,4 FPS**, avuç bulucu karelerin **%6**'sında, takılma yok.
+Varsayılan hâlâ `iskelet_takip`: canlı doğruluk ölçülmedi (kendi kameramızla 19 kelimenin 18'i tanındı, TAMAM kaçtı;
+bkz. SORUNLAR.md), 5 klip küçük örnek. `kart_tani.py` ve `canli_tani.py` "Avuç bulucu (yalnız kayıpta): X/Y karede"
+satırı yazar.
 
 ## Yeniden üretme
 

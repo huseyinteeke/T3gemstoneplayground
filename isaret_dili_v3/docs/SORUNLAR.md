@@ -4,45 +4,52 @@ Kartta (T3 Gemstone O1, Edge AI 11.0) ve derlemede yaşananlar. Her madde: belir
 
 ## Açık sorunlar
 
-### Avuç bulucu kartta takılıyordu; düzeltilmiş sürümü çalışıyor ama yanlış sonuç veriyor
-- **Belirti (eski `avuc`):** `--el-bulucu avuc` ile ilk karede C7x çağrısı geri dönmüyor; işlenen FPS 0,0.
-- **Nedeni:** TI'ın bilinen hataları; kart 11_00_06_00'a kilitli olduğu için sürüm yükseltilemiyor:
-  - Asimetrik dolgulu evrişimler **yalnız kartta** takılıyor (TIDL-8902, 11_02_20'de düzeltildi; TIDL-4271). Avuç
-    modelinde 5 tane var: hepsi 5×5, adım 2, dolgu [1,1,2,2] (ilk evrişim ve depthwise_conv2d_4/9/14/19). Ayrı Pad
-    düğümü yok (kanal dolguları `avuc_hazirla.py`'de 1×1 evrişime çevrilmişti).
-  - PReLU eğimi yanlış okunuyor (TIDL-2990, 11_01_05'te düzeldi; "Random bias ... Results are all random!"). 31 PReLU var.
-- **Yapılan (WSL, 11 Aralık):** `avuc_hazirla.py --yeniden-yaz` ile `onnx/avuc_c.onnx`: 5×5 çekirdeklerin başına iki
-  sıfır satır/sütun eklenip 7×7 yapıldı, dolgu simetrik 3 (pencere ve çıkış aynı); PReLU =
-  `Add(Mul(Relu(x), 1−a), Mul(x, a))` (Sub yok). Float'ta özgün modelle aynı (ham fark ≤ 1,2·10⁻⁴, avuçlar birebir).
-  Derlemeler: `avuc_c` (8 bit), `avuc_c16` (16 bit), `avuc_a` (özgün model, PRelu'lar CPU'da; yalnız teşhis).
-- **Kartta sonuç** (`deneyler/avuc_kart_dene.py`, 5 AUTSL test klibi × 20 kare):
+### Avuç bulucu kartta takılıyordu ve yanlış sonuç veriyordu: çözüldü (`avuc_d`), canlıda yalnız kayıpta çalışıyor
+- **1. belirti (eski `avuc`):** `--el-bulucu avuc` ile ilk karede C7x çağrısı geri dönmüyor; işlenen FPS 0,0.
+  **Nedeni:** TI'ın bilinen hataları (kart 11_00_06_00'a kilitli): asimetrik dolgulu evrişimler yalnız kartta takılıyor
+  (TIDL-8902, TIDL-4271; avuç modelinde 5 tane) ve PReLU eğimi yanlış okunuyor (TIDL-2990; 31 tane).
+  **Çözüm (WSL):** `avuc_hazirla.py --yeniden-yaz` ile `onnx/avuc_c.onnx`: 5×5 çekirdekler başlarına iki sıfır
+  satır/sütun eklenip 7×7, simetrik dolgu 3; PReLU = `Add(Mul(Relu(x), 1−a), Mul(x, a))`. Float'ta özgün modelle aynı.
+- **2. belirti (11 Aralık):** `avuc_c`/`avuc_c16` takılmıyor ama kartta yanlış çıktı veriyor: 183 avuçtan 21 (16 bit) ve
+  3 (8 bit) buluyor, PC taklidi 30/31 buluyordu.
+- **Nedeni (kesit deneyiyle bulundu):** model 8 kesite bölünüp kartta float ile karşılaştırıldı
+  (`deneyler/ara_karsilastir.py`, `onnx/avuc_kes/`): bozulma daha **ilk kesitte** başlıyordu. Giriş hazırlığındaki
+  640→192 küçültme `A·Y·Aᵀ` MatMul'üyle (K=640) yapılıyordu; bu MatMul taklitte doğru (fark 0,0002) ama kartta yanlış
+  (göreli fark 0,70–0,94, korelasyon 0,79–0,82). İskelet modelindeki YUV→RGB kısmı kartta doğru.
+- **Çözüm:** küçültme modelden çıkarıldı, A53'te `cv2.resize(INTER_AREA)` ile yapılıyor
+  (`el_bulucu.avuc_girisi_192`, ~0,3 ms); yeni model `onnx/avuc_d.onnx` (giriş y [1,1,192,192], uv [1,96,96,2];
+  `avuc_hazirla.py --dis-kucultme`). Kartta `avuc_d` kesitlerinin hepsi float ile aynı (korelasyon ≥ 0,998).
+- **Kartta sonuç (`deneyler/avuc_kart_dene.py`, 5 AUTSL klibi × 20 kare, float'ın 185 avucuna göre):**
 
-  | Derleme | Açılış | Süre (C7x_2) | Float'ın 183 avucundan kartın bulduğu | IoU > 0,5 |
-  |---|---|---|---|---|
-  | `avuc_c16` | çalışıyor, takılmıyor | 54 ms | 21 | 3 |
-  | `avuc_c` | çalışıyor, takılmıyor | 27 ms | 3 | 1 |
-  | `avuc_a` | açılmıyor (`TIVX_CMD_NODE_CREATE failed`) | – | – | – |
+  | Derleme | Kartın bulduğu | Ort. IoU | Süre (C7x_2) |
+  |---|---|---|---|
+  | `artifacts_16/avuc_d` (16 bit) | **183/185** | 0,96 | 48 ms |
+  | `artifacts/avuc_d` (8 bit) | 120/185 | 0,49 | 20 ms |
 
-  Takılma çözüldü; 1 alt grafik, 237/237 düğüm C7x'te. Ama çıktı float'tan çok farklı (skoru > 0,1 çapalarda logit
-  farkı 5–10), oysa WSL'nin PC taklidinde `avuc_c16` 31 avucun 30'unu buluyor: **kart, taklitten farklı hesaplıyor**
-  (kartın optimize çekirdeklerindeki bir hata; şüpheli 7×7 adım-2 depthwise). Hız da beklenenden kötü (taklitçi ~4,7
-  ms demişti): iskeletle aynı çekirdekte her karede çalışırsa ~14 FPS. Bu yüzden düzelse de yalnız "el kaybolunca ve
-  bilek kadrajdayken" çalıştırılacak.
-- **Sıradaki (WSL + kart):** `avuc_c.onnx` ara noktalarda kesilip (ön işleme, ilk evrişim, her dw, son özellik)
-  16 bit derlenecek (`onnx/avuc_kes/`, `artifacts_16/avuc_kes/`); kartta `deneyler/ara_karsilastir.py` her kesiti
-  float ile karşılaştırır, ilk bozulan kesit hatalı katmanı gösterir. O katman başka biçimde yazılacak (ayrı simetrik
-  dolgu + 5×5 + dilimleme ya da adım-1 evrişim + seyrekleştirme).
+  8 bit kullanılamıyor (avuçların üçte biri kaçıyor, IoU düşük). 16 bit PC taklidiyle aynı doğrulukta ama iskeletle aynı
+  çekirdekte art arda çalışınca bir kare 43 + 48 = ~92 ms (avuçlu kare ~114 ms), her karede çalışırsa ~10 FPS.
+- **Yeni mod `--el-bulucu iskelet_takip_avuc`:** önce takip, takibi kaybolmuş bir elin bileği iskelette görünüyorsa
+  (`el_bulucu.avuc_gerekli`) o karede avuç bulucu çalışır, sıra takip → avuç → iskelet kutusu. Avuç bulucu avuç
+  bulamazsa sonraki 5 kare çalışmaz (`tanima.AVUC_BEKLE`): ilk canlı denemede bu olmadan %62 karede çalışıp FPS'i 10'a
+  indiriyordu (bilek görünüyor ama el yok). Sonuç, 5 AUTSL klibi (kart, C7x): `iskelet_takip` 4/5, ~18,5 FPS;
+  `iskelet_takip_avuc` 5/5, ~14,3 FPS (el başına bulma %86,3 → %88,7). **Canlı kamera, 15 dakika, 12 954 kare:**
+  median 14,4 FPS, avuç bulucu karelerin %6'sında, takılma yok. Varsayılan hâlâ `iskelet_takip` (canlı doğruluk
+  henüz ölçülmedi; 5 klip küçük örnek).
+- **Takılma (bir kez):** `iskelet_takip_avuc` ilk denemesinde 2+ dakika takıldı (Ctrl+C işe yaramadı, güç kesildi);
+  sonra 3 ayrı denemede ve 15 dakikalık canlı oturumda tekrarlanmadı. Şüphe: `import cv2`'nin avuç çağrısında iş
+  parçacığı içinde ilk kez yapılması (3,5 s duraklama gösterdi; artık `el_bulucu.py`'nin başında). Kanıtlanmadı.
 - **Kartta katman izi kullanma:** `debug_level 3` C7x_2'yi kilitledi (bkz. "C7x kilitlendi").
-- **Etkisi:** zaman modeli (S6b) avuç + takip yolunun el özellikleriyle eğitildi; kart iskelet yolunda çalışıyor.
-  AUTSL testinde (tam kadraj, PC, float) **0,953 → 0,927**. Kart kadrajıyla kesilmiş kliplerde iskelet yolu henüz
-  ölçülmedi; orada fark daha büyük olabilir (kart koşulunda el bulma: avuç + takip 0,521, iskelet 0,282).
-  **Kart kadrajında ölçüldü (WSL, PC, float; `deneyler/el_ust_sinir/RAPOR.md`):** avuç + takip 0,953, yalnız iskelet
-  0,904, **iskelet + takip 0,939**. Takip, avuç bulucu olmadan kaybın ~%70'ini geri getiriyor (el bulma oranı aynı;
-  kutu elin üstüne oturuyor) ve C7x'e iş eklemiyor: kartta varsayılan `--el-bulucu iskelet_takip`.
-  Avuç bulucu düzelmezse zaman modeli kartın yoluyla (iskelet ya da iskelet + takip) yeniden eğitilmeli. WSL'nin
-  6 tohumlu deneyinde (kesilmiş klipler olmadan) iskelet yoluyla eğitilip iskelet yoluyla sınanan model F1 0,942,
-  avuç yoluyla eğitilip sınanan 0,926 verdi: eğitim ile kartın yolu aynı olduğu sürece iskelet yolu da yeterli
-  olabilir.
+- **Eğitim ile kartın yolu:** zaman modeli (S6b) avuç + takip yolunun el özellikleriyle eğitildi. Kart kadrajında
+  ölçüldü (WSL, PC, float; `deneyler/el_ust_sinir/RAPOR.md`): avuç + takip 0,953, yalnız iskelet 0,904, iskelet +
+  takip 0,939. Takip, avuç bulucu olmadan kaybın ~%70'ini geri getiriyor.
+
+### Canlıda TAMAM tanınmadı (11 Aralık)
+Kendi kameramızla 19 kelime sırayla yapıldı (`iskelet_takip_avuc`, `--video-kaydet`): 18'i tanındı (olasılık 0,60–0,71,
+eşik 0,6: pay dar), **TAMAM kaçtı**. Kayıtta eller %96–100 karede bulunmuş; model `isaret_yok`/`doktor`/`nasil` demiş,
+`tamam` en çok 0,525. Yani el bulma değil tanıma sorunu; yapış AUTSL'dekinden farklı olabilir. TESEKKUR ile YARDIM
+arasında bir geçiş yanlış pozitifi (NASIL 0,62). Kayıt: `canli_kayit/20261211_205806/` (yerelde, git'e girmez).
+**Sıradaki:** TAMAM'ı 10 kez tekrarlamak; farklı kişi/ortam/kamerayla çizimsiz video toplamak (yalnız 18 yaş üstü ve
+onaylı, `kelime__K1_ortam1.mp4`, kelime başına 3 tekrar); sonra WSL yeniden eğitim.
 
 ### Eller yüze yakınken ya da dirsekler kadraj dışındayken el kayboluyor (iskelet yolu)
 - **Neden:** iskelet yolu el kutusunu dirsek → bilek yönünden kurar. Kamera yakın ve alçakken dirsekler kadraj
@@ -103,6 +110,12 @@ Kartta (T3 Gemstone O1, Edge AI 11.0) ve derlemede yaşananlar. Her madde: belir
 - **Sağlıklı açılış kontrolü:** `dmesg | grep "creating channel"` her virtio (0, 1, 2) için `0xd`, `0x15` ve
   `ti.ipc4.ping-pong` göstermeli. C7x_2'ninki (virtio2) yoksa yukarıdaki çözüm.
 - **Açılıştan hemen sonra:** ~1 dk dolmadan başlatılan TIDL süreci aynı hatayı verebilir; 2 dk bekle.
+
+### Uzun kamera oturumundan sonra "Create state function failed"
+15 dakikalık canlı oturum (iskelet + avuç + el) sorunsuz bitti; ardından aynı kodla ve kamerasız denemeler de
+`avuc_d` oturumunu açarken `Create state function failed. Return value:-1` verdi (bir saat önce çalışan test dahil).
+C7x_2'nin durumu bozulmuş; **tüm kabloları çıkarıp (güç ve PC'ye USB) ~30 s bekleyince düzeldi**. Uzun oturumlardan sonra
+bir sonraki çalıştırma bu hatayı verirse ilk iş güç kesmek.
 
 ### Derlenmiş model kartta açılmıyor
 - **Neden:** kartın C7x yazılımı yalnız TIDL 11_00_06_00 çıktısını açıyor; 11_00_08_00 ile derlenmiş dosya yüklenmez.

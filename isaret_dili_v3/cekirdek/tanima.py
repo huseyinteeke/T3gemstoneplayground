@@ -7,7 +7,9 @@
 # El kırpmaları (el_bulucu="avuc"): avuç bulucu (onnx/avuc.onnx) iskeletle aynı girişte, iskeletten sonra aynı
 # çekirdekte (C7x_2) çalışır; çözme, sol/sağ ve takip A53'te (el_bulucu.py). "iskelet_takip" (kartta varsayılan):
 # önce önceki karenin el noktalarından kutu, el kaybolunca iskelet kutusu; C7x'e iş eklemez. "iskelet": yalnız
-# iskelet kutusu (ortak.el_kutulari: dirsek -> bilek yönünden).
+# iskelet kutusu (ortak.el_kutulari: dirsek -> bilek yönünden). "iskelet_takip_avuc": iskelet_takip gibi, ama bir
+# elin takibi kaybolmuşken bileği iskelette görünüyorsa avuç bulucu (onnx/avuc_d.onnx, girişi A53'te 192'ye
+# küçültülür) o karede iskeletin ardından C7x_2'de çalışır (16 bit ~48 ms); kutu sırası takip, avuç, iskelet.
 
 import sys as _sys  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
@@ -32,7 +34,8 @@ import ortak
 from avuc_hazirla import avuc_ham
 from ortak import KELIMELER, N, P
 
-EL_BULUCULAR = ("iskelet_takip", "iskelet", "avuc")   # el kırpmasının yolu (Tanici, betiklerin --el-bulucu'su)
+AVUC_BEKLE = 5      # iskelet_takip_avuc: avuç bulucu avuç bulamazsa (bilek görünür ama el yok) bu kadar kare susar
+EL_BULUCULAR = ("iskelet_takip", "iskelet_takip_avuc", "iskelet", "avuc")   # el kırpmasının yolu (Tanici, betiklerin --el-bulucu'su)
 AVUC_BOYUT = {1152: 0, 20736: 1, 864: 2, 15552: 3}   # avuç modelinin çıkışları boyuta göre: skor8, kutu8, skor16, kutu16
 
 KARTTA = platform.machine() == "aarch64"
@@ -113,7 +116,9 @@ class Tanici:
         self.kirpma_turu = kirpma
         el_ad = "el" if kirpma == "model" else "el_kirpik"
         self.tur = {"poz": "float", "el": f"float-{kirpma}", "avuc": "float"}
-        for ad, klasor in (("poz", poz_art), ("el", art(el_ad)), ("avuc", poz_art and art("avuc"))):
+        # avuç bulucu: "avuc" yolunda avuc.onnx (640'lık giriş), "iskelet_takip_avuc"ta avuc_d.onnx (192'lik giriş)
+        self.avuc_ad = "avuc_d" if el_bulucu == "iskelet_takip_avuc" else "avuc"
+        for ad, klasor in (("poz", poz_art), ("el", art(el_ad)), ("avuc", poz_art and art(self.avuc_ad))):
             bin_ = os.path.join(klasor, "subgraph_0_tidl_net.bin") if klasor else None
             if onbellek and bin_ and os.path.exists(bin_):
                 with open(bin_, "rb") as f:
@@ -132,8 +137,11 @@ class Tanici:
             self.zaman, self.eller = None, True
         self.poz = oturum(os.path.join(onnx_klasoru, "poz.onnx"), poz_art, cekirdek=2)
         # avuç bulucu iskeletle aynı çekirdekte (C7x_2), hemen ardından; poz_float'ta o da float
-        self.avuc = (oturum(os.path.join(onnx_klasoru, "avuc.onnx"), poz_art and art("avuc"), cekirdek=2)
-                     if self.el_bulucu == "avuc" else None)
+        self.avuc = (oturum(os.path.join(onnx_klasoru, f"{self.avuc_ad}.onnx"), poz_art and art(self.avuc_ad),
+                            cekirdek=2)
+                     if self.el_bulucu in ("avuc", "iskelet_takip_avuc") else None)
+        self.avuc_sayac = [0, 0]        # iskelet_takip_avuc: [avuç bulucunun çalıştığı kare, toplam kare]
+        self.avuc_bekle = 0             # avuç bulucu hiç avuç bulamadıysa o kadar kare çalışmaz (aşağıda AVUC_BEKLE)
         self.el = (oturum(os.path.join(onnx_klasoru, f"{el_ad}.onnx"), art(el_ad), cekirdek=1)
                    if self.eller else None)
         self.kirpma = ortak.ElKirpmaGirdileri()
@@ -178,11 +186,27 @@ class Tanici:
                 self.onbellek_yeni += 1
         return cikti, (time.perf_counter() - t) * 1000
 
-    def _poz(self, Y, UV):
-        """İskelet modeli ve (varsa) avuç bulucu, aynı çekirdekte art arda. Dönüş: (tespit, avuç çıktıları, ms, avuç ms)."""
+    def _poz(self, Y, UV, kayip=None):
+        """İskelet modeli ve (varsa) avuç bulucu, aynı çekirdekte art arda. Dönüş: (tespit, avuç çıktıları, ms, avuç ms).
+        kayip: iskelet_takip_avuc'ta [sol, sağ] takibi kaybolmuş mu; avuç bulucu yalnız kaybolan elin bileği bu
+        karenin iskeletinde görünüyorsa çalışır (el_bulucu.avuc_gerekli)."""
         tespit, ms = self._calistir("poz", self.poz, {"y": Y, "uv": UV}, lambda: Y.tobytes() + UV.tobytes())
         if self.avuc is None:
             return tespit, None, ms, 0.0
+        if self.el_bulucu == "iskelet_takip_avuc":
+            self.avuc_sayac[1] += 1
+            kisi = ortak.kisi_sec(kart_guvenini_cevir(tespit) if self.poz_kart else tespit)
+            noktalar = ortak.ham_noktalar(kisi, 1.0)[0] if kisi is not None else None
+            if self.avuc_bekle > 0:         # son çalışmada avuç yoktu: bilek görünüyor ama el yok (el aşağıda)
+                self.avuc_bekle -= 1
+                return tespit, None, ms, 0.0
+            if not eb.avuc_gerekli(kayip, noktalar):
+                return tespit, None, ms, 0.0
+            self.avuc_sayac[0] += 1
+            y, uv = eb.avuc_girisi_192(Y, UV)
+            avuc, ms_a = self._calistir("avuc", self.avuc, {"y": y, "uv": uv},
+                                        lambda: b"avuc_d" + y.tobytes() + uv.tobytes())
+            return tespit, avuc, ms, ms_a
         avuc, ms_a = self._calistir("avuc", self.avuc, {"y": Y, "uv": UV},
                                     lambda: b"avuc" + Y.tobytes() + UV.tobytes())
         return tespit, avuc, ms, ms_a
@@ -211,6 +235,8 @@ class Tanici:
                 (self.onceki_el, True, True) if self.takip else (None, False, False)))
         elif self.el_bulucu == "iskelet_takip":
             kutular = eb.el_kutulari_iskelet_takip(noktalar, self.onceki_el)
+        elif self.el_bulucu == "iskelet_takip_avuc":
+            kutular = eb.el_kutulari_iskelet_takip_avuc(avuc, noktalar, self.onceki_el, kisi_kutu)
         else:
             kutular = ortak.el_kutulari(noktalar) if noktalar is not None else (None, None)
         pr("el: kutular", t)
@@ -274,7 +300,8 @@ class Tanici:
         t0 = time.perf_counter()
         Y = Y.reshape(1, 1, ortak.POZ, ortak.POZ)
         UV = UV.reshape(1, ortak.POZ // 2, ortak.POZ // 2, 2)
-        is_ = self.is_parcacigi.submit(self._poz, Y, UV)
+        # kayıp eller: önceki el karesinin sonucu (bu çağrıdaki el işi iskeletle aynı anda biter; bir kare gecikmeli)
+        is_ = self.is_parcacigi.submit(self._poz, Y, UV, [o is None for o in self.onceki_el])
         t_el, t_el_a53 = self._bekleyeni_bitir() if self.eller else (0.0, 0.0)   # önceki kare, iskeletle aynı anda
         t1 = time.perf_counter()
         tespit, avuc_ham_cikti, t_poz, t_avuc = is_.result()
@@ -282,6 +309,8 @@ class Tanici:
         t1 = time.perf_counter()
         t_poz += t_avuc
         avuc = eb.coz(*avuc_ham(avuc_ham_cikti)) if avuc_ham_cikti is not None else None
+        if self.el_bulucu == "iskelet_takip_avuc" and avuc_ham_cikti is not None and not avuc:
+            self.avuc_bekle = AVUC_BEKLE
         if self.poz_kart:
             tespit = kart_guvenini_cevir(tespit)
         kisi = ortak.kisi_sec(tespit)

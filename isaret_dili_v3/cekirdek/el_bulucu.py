@@ -15,6 +15,7 @@ try:
     import yollar  # noqa: F401,E402  kod klasörlerini (cekirdek/, kart/, ...) içe aktarma yoluna ekler
 except ImportError:  # yarışma paketi: src/ düz, gerekmez
     pass
+import cv2   # başta: avuç girişinde (iş parçacığında) ilk kullanımda yüklenince kartta ~3 s duruyordu
 import numpy as np
 
 import ortak
@@ -245,6 +246,31 @@ def el_kutulari_iskelet_takip(noktalar, onceki):
     return sonuc
 
 
+def el_kutulari_iskelet_takip_avuc(tespitler, noktalar, onceki, kisi_kutu=None):
+    """iskelet_takip + avuç bulucu yalnız kayıpta: önce takip (önceki karenin el noktaları), sonra avuç bulucu
+    (tespitler; o karede çalıştıysa), en son iskelet kutusu (el_kutulari_iskelet_takip'teki gibi). tespitler None ya
+    da boşsa sonuç el_kutulari_iskelet_takip ile aynıdır. Dönüş [sol, sağ] (cx, cy, kenar, açı) | None."""
+    takip = [noktalardan_kutu(o) if o is not None else None for o in (onceki or (None, None))]
+    bulucu = (el_kutulari_dedektor(tespitler, noktalar, kisi_kutu) if tespitler else [None, None])
+    isk = ortak.el_kutulari(noktalar) if noktalar is not None else (None, None)
+    sonuc = [None, None]
+    for kaynak in (takip, bulucu, isk):
+        for e in range(2):
+            if sonuc[e] is None and kaynak[e] is not None:
+                diger = sonuc[1 - e]
+                if diger is None or not _cakisir(kaynak[e], diger):     # aynı el iki kez kullanılmaz
+                    sonuc[e] = kaynak[e]
+    return sonuc
+
+
+def avuc_gerekli(kayip, noktalar):
+    """Avuç bulucu bu karede çalışsın mı: takibi kaybolmuş (kayip[e]) bir elin bileği iskelette görünüyorsa
+    (güven >= ortak.EL_ESIK). Bilek kadraj dışındaysa çalışmaz: el aşağıda / görünmüyorken C7x_2'ye boşuna iş."""
+    if noktalar is None:
+        return False
+    return any(k and noktalar[EL_KOL[e][0], 2] >= ortak.EL_ESIK for e, k in enumerate(kayip))
+
+
 def avuc_girisi_numpy(Y, UV):
     """avuc.onnx'in ön kısmının numpy karşılığı (kontrol için): 640x640 NV12 -> [1, 3, 192, 192] RGB 0..1."""
     from avuc_hazirla import olcek_matrisi
@@ -265,7 +291,6 @@ def avuc_girisi_192(Y, UV):
     hesaplanıyordu): 640'lık NV12'nin sol üstteki 512x512'si (görüntünün tamamı) -> 192x192, alan ortalaması
     (cv2.INTER_AREA). Y: [640, 640] ya da [1, 1, 640, 640] uint8; UV: [320, 320, 2] ya da [1, 320, 320, 2] uint8.
     Dönüş: y [1, 1, 192, 192], uv [1, 96, 96, 2] uint8."""
-    import cv2
     Y = np.asarray(Y).reshape(Y.shape[-2:])
     UV = np.asarray(UV).reshape(UV.shape[-3:])
     y = cv2.resize(np.ascontiguousarray(Y[:AVUC_ALAN, :AVUC_ALAN]), (AVUC, AVUC), interpolation=cv2.INTER_AREA)
