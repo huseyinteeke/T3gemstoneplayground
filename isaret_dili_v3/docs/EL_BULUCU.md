@@ -17,9 +17,9 @@ avucun altına düşüyor ve el modeli eli kaybediyor. 8 bit nicemleme ya da isk
 - Sondaki Transpose/Reshape/Concat çıkarıldı: model 4 ham evrişim çıkışı verir, A53'te `avuc_ham()` birleştirir.
 - Kanal ekseninde sıfır dolgu (Pad) TIDL'de desteklenmediği için eşdeğer 1x1 evrişimle değiştirildi; bu yapılmadan
   model 4 alt grafiğe bölünüyordu. Şimdi 1 alt grafik, 144/144 düğüm C7x'te.
-- Derleme: `python3 derle.py artifacts_16 8 avuc` (TIDL 11_00_06_00, ağ başlığı `29 04 25 20`). Gövde 8 bit, ön kısım
+- Derleme: `python3 derleme/derle.py artifacts_16 8 avuc` (TIDL 11_00_06_00, ağ başlığı `29 04 25 20`). Gövde 8 bit, ön kısım
   ve çıkış evrişimleri 16 bit. TI'ın başarım simülatörüne göre C7x'te **4,7 ms/kare** (bütçe 10-15 ms).
-  Kalibrasyon: `python kalibrasyon_hazirla.py autsl --avuc` (24 kare, yarısı kırpılmış kadraj).
+  Kalibrasyon: `python derleme/kalibrasyon_hazirla.py autsl --avuc` (24 kare, yarısı kırpılmış kadraj).
 - Kırpmanın biçimi `ortak.el_kutulari` ile aynıdır: `[sol, sağ]`, her biri `(cx, cy, kenar, açı)` ya da `None`.
 
 ### Kırpmanın seçimi (her el için sırayla)
@@ -86,7 +86,7 @@ eşik 0,5'te kaldı. Zaman modeli derlemesi: 30/31 düğüm C7x'te (son Gemm bil
 Avuç bulucu 1 alt grafikte, 144/144 düğüm C7x'te derlendi (8 bit, ön kısım ve çıkışlar 16 bit; başlık 29 04 25 20).
 TIDL derlerken her PReLU için "bias cannot be found ... Random bias" uyarısı veriyor. Etkisi PC'deki TIDL taklidiyle
 ölçülemedi: taklit bu modelde kare başına dakikalar sürüyor (gövde tek başına da). Kartta ilk iş:
-`python3 kart_tani.py benim_testlerim` çıktısındaki el bulma oranı ve `kare_basina_avuc_ms`; `--el-bulucu iskelet`
+`python3 kart/kart_tani.py benim_testlerim` çıktısındaki el bulma oranı ve `kare_basina_avuc_ms`; `--el-bulucu iskelet`
 ile karşılaştır. Avuç tespitleri saçma çıkarsa PReLU'yu Relu + Mul (eğim) + Add ile yeniden yazıp derle
 (`avuc_hazirla.py`, `mediapipe()`), ya da avucu 16 bit derle. Betikler: ~/isaret_v3_calisma/betikler/ (avuc_emu*.py,
 govde_test.py, PC'ye özel).
@@ -94,8 +94,8 @@ govde_test.py, PC'ye özel).
 ## Yeniden üretme
 
 ```
-python3 v2_veri_bagla.py ../isaret_dili_v2 autsl          # v2'nin şifresi açılmış klipleri (hastane hariç)
-python avuc_hazirla.py --indir && python -m tf2onnx.convert --tflite onnx/ti/palm_detection_full.tflite \
-    --output onnx/ti/palm_detection_full.onnx --opset 13 && python avuc_hazirla.py
-python el_bulucu_olc.py <test videoları: kelime/video> --kirp 0.62 --dirseksiz --sinir 102 --surec 10
+python3 egitim/v2_veri_bagla.py ../isaret_dili_v2 autsl          # v2'nin şifresi açılmış klipleri (hastane hariç)
+python derleme/avuc_hazirla.py --indir && python -m tf2onnx.convert --tflite onnx/ti/palm_detection_full.tflite \
+    --output onnx/ti/palm_detection_full.onnx --opset 13 && python derleme/avuc_hazirla.py
+python deneyler/el_bulucu_olc.py <test videoları: kelime/video> --kirp 0.62 --dirseksiz --sinir 102 --surec 10
 ```

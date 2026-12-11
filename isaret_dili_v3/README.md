@@ -31,18 +31,18 @@ xxd -l 4 artifacts_16/avuc/subgraph_0_tidl_net.bin                    # 2904 252
 
 # 1) AUTSL etiketli klipler (8 Aralık ölçümünün kartta duran klasörü; önceki sonuç 72/80, 17,6 kare/s),
 #    yeni yol (avuç bulucu + takip, varsayılan)
-sudo python3 kart_tani.py ~/kart_testi/etiketli --sonuc cikti/sonuc_avuc.json
+sudo python3 kart/kart_tani.py ~/kart_testi/etiketli --sonuc cikti/sonuc_avuc.json
 
 # 2) Aynısı eski el kırpmasıyla (karşılaştırma; zaman modeli yeni yolla eğitildi, doğruluk biraz düşebilir)
-sudo python3 kart_tani.py ~/kart_testi/etiketli --el-bulucu iskelet --sonuc cikti/sonuc_iskelet.json
+sudo python3 kart/kart_tani.py ~/kart_testi/etiketli --el-bulucu iskelet --sonuc cikti/sonuc_iskelet.json
 
 # 3) Kendi videoların (benim_testlerim/<kelime>/...)
-sudo python3 kart_tani.py benim_testlerim --sonuc cikti/sonuc_benim.json
+sudo python3 kart/kart_tani.py benim_testlerim --sonuc cikti/sonuc_benim.json
 
 # 4) Canlı kamera (önce kartta, sonra MacBook'ta izle.py; aşağıdaki "Canlı test" bölümü). Yüze yakın ve başın
 #    üstündeki işaretleri, kameraya yakın dur (dirsekler kadraj dışında) ve normal uzaklıkta dene.
-sudo python3 canli.py "tcp://0.0.0.0:5000?listen=1" --kayit cikti/canli.csv
-sudo python3 canli.py "tcp://0.0.0.0:5000?listen=1" --el-bulucu iskelet --kayit cikti/canli_iskelet.csv
+sudo python3 kart/canli.py "tcp://0.0.0.0:5000?listen=1" --kayit cikti/canli.csv
+sudo python3 kart/canli.py "tcp://0.0.0.0:5000?listen=1" --el-bulucu iskelet --kayit cikti/canli_iskelet.csv
 ```
 
 **Neye bakılır:** her çalıştırmanın son satırları: `El bulma (...)` (en az bir el bulunan kare ve el başına oran),
@@ -77,10 +77,10 @@ derlendi; kartın Edge AI SDK sürümü 11.0 değilse derlenmiş dosyalar yükle
 3. Çalıştır:
 
    ```bash
-   sudo python3 kart_tani.py benim_testlerim --sonuc cikti/sonuc.json
+   sudo python3 kart/kart_tani.py benim_testlerim --sonuc cikti/sonuc.json
    ```
 
-   Tek video için: `sudo python3 kart_tani.py video.mp4`
+   Tek video için: `sudo python3 kart/kart_tani.py video.mp4`
 
 4. **El kırpmasının hıza etkisi:** aynı komutu bir kez `--a53-kirpma` ile tekrarla. Bu, v2'deki gibi el kırpmasını
    A53'te yapar (doğruluk için değil, yalnız hız karşılaştırması için). İki çalıştırmanın "işlenen FPS" ve
@@ -116,13 +116,13 @@ geriden gelir.
 3. **Önce kartta** başlat, "Akış bekleniyor" yazısını bekle:
 
    ```bash
-   sudo python3 canli.py "tcp://0.0.0.0:5000?listen=1"
+   sudo python3 kart/canli.py "tcp://0.0.0.0:5000?listen=1"
    ```
 
 4. Sonra MacBook'ta (Terminal; adres kartınki):
 
    ```bash
-   cd ~ && ~/izle_env/bin/python izle.py 192.168.1.245
+   cd ~ && ~/izle_env/bin/python pc/izle.py 192.168.1.245
    ```
 
    macOS kamera izni sorarsa Terminal'e izin ver ve komutu tekrar çalıştır. Pencerede `q`: çıkış, `a`: ayna
@@ -134,7 +134,7 @@ Karta saniyede 15 kare, 640 piksel genişlikte gider (model görüntünün uzun 
 kameranın tam çözünürlüğü görünür. Kartın durum satırındaki "akış gecikmesi" büyüyorsa görüntü ağda birikiyor demektir.
 Ayarlar: kelimeler sık kaçırılıyorsa kartta `--yok-kayma 1`; yanlış kelime çok çıkıyorsa `--esik 0.7`. Çizimli kayıt
 için `izle.py ... --kaydet izleme.mp4`. Karta takılı
-USB kamerayla (çizim olmadan): `sudo python3 canli.py /dev/video0`.
+USB kamerayla (çizim olmadan): `sudo python3 kart/canli.py /dev/video0`.
 
 ## Test videolarının üzerine çizim (kart sonuçları)
 
@@ -146,7 +146,7 @@ Her videonun sonunda kartın kararı (DOGRU / YANLIS) 1,5 sn ekranda kalır.
 1. Kartta, her kelimeden 1 video (21 video, yarım dakika kadar):
 
    ```bash
-   sudo python3 kart_tani.py ~/kart_testi/etiketli --orneklem 1 --kareler cikti/kareler.json
+   sudo python3 kart/kart_tani.py ~/kart_testi/etiketli --orneklem 1 --kareler cikti/kareler.json
    ```
 
 2. MacBook'ta (`izle.py` ile aynı klasöre indir; ortamı `izle.py`'ninki):
@@ -154,7 +154,7 @@ Her videonun sonunda kartın kararı (DOGRU / YANLIS) 1,5 sn ekranda kalır.
    ```bash
    cd ~ && curl -O https://raw.githubusercontent.com/huseyinteeke/t3gemstoneplayground/isaret-dili-final-model/isaret_dili_v3/ciz_video.py
    scp gemstone@192.168.1.245:~/t3gemstoneplayground/isaret_dili_v3/cikti/kareler.json ~/
-   ~/izle_env/bin/python ciz_video.py ~/kareler.json ~/Downloads/kart_testi/etiketli ~/kart_videolari
+   ~/izle_env/bin/python pc/ciz_video.py ~/kareler.json ~/Downloads/kart_testi/etiketli ~/kart_videolari
    ```
 
    İkinci yol, kartta kullanılan test klasörünün bilgisayardaki kopyası. Çıktı: her video için bir mp4 ve hepsi
@@ -195,13 +195,13 @@ Kare başına: ölçekleme (VPAC) 1,7 ms, iskelet (C7x_2) 43 ms, iki el (C7x_1; 
 çalıştığı için toplam 55 ms. Zaman modeli karar başına 4 ms. El modeli karışık hassasiyetlidir (kırpma ve çıkış
 katmanları 16 bit, gövde 8 bit): tamamı 16 bitte el başına 48 ms ve kare başına 106 ms (8,8 kare/s) idi, doğruluk
 aynı (72/80). Kırpma v2'deki gibi A53'te yapılsaydı kare başına 180 ms olurdu. Ayrıntı:
-[artifacts_deneme/OKUBENI.md](artifacts_deneme/OKUBENI.md); ölçmek için `sudo python3 hiz_olc.py`.
+[artifacts_deneme/OKUBENI.md](artifacts_deneme/OKUBENI.md); ölçmek için `sudo python3 kart/hiz_olc.py`.
 
 ## PC'de (Windows ya da Ubuntu)
 
 ```bash
 pip install av==13.1.0 onnxruntime numpy
-python test_et.py benim_testlerim --json sonuc_float.json
+python egitim/test_et.py benim_testlerim --json sonuc_float.json
 ```
 
 Kartın nicemlenmiş modelleriyle tahmin (Ubuntu/WSL, TI ortamı): [docs/BENIOKU.md](docs/BENIOKU.md), "Hızlı test".

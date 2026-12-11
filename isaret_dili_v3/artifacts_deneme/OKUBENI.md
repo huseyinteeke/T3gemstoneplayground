@@ -13,5 +13,5 @@ Kartta ölçüm (`hiz_olc.py`, `kart_tani.py`; AUTSL testinden 80 etiketli klip)
 
 MediaPipe'ın gruplu (depthwise) evrişimleri C7x'te 16 bitte yavaş. Karşılaştırmak için:
 
-    sudo python3 hiz_olc.py --el artifacts_deneme/el_16bit
-    sudo python3 kart_tani.py ~/kart_testi/etiketli --el artifacts_deneme/el_16bit
+    sudo python3 kart/hiz_olc.py --el artifacts_deneme/el_16bit
+    sudo python3 kart/kart_tani.py ~/kart_testi/etiketli --el artifacts_deneme/el_16bit
