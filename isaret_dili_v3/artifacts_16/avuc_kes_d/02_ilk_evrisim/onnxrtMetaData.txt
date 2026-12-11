@@ -1,0 +1,7 @@
+numGraphNodes=12
+0:subGraphName=subgraph_0
+0:numInputs=2
+0:numOutputs=1
+0:inputIdx=0,1
+0:inDataNames=y,uv
+0:outDataNames=model_1/model/p_re_lu/add;model_1/model/p_re_lu/Relu;model_1/model/p_re_lu/Neg_1;model_1/model/p_re_lu/Relu_1;model_1/model/p_re_lu/mul1

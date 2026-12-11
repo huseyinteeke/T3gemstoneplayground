@@ -10,6 +10,11 @@
 #   (alan ortalaması; Y = A · Y · Aᵀ), NV12 -> RGB (BT.601), 0..1 ölçeği ilk evrişime katılır.
 #   Çıkışlar (NCHW, ham): skor8 [1,2,24,24], kutu8 [1,36,24,24], skor16 [1,6,12,12], kutu16 [1,108,12,12];
 #   A53'te avuc_ham() ile [2016, 18] ve [2016]'ya çevrilip el_bulucu.coz() ile çözülür.
+#   5) python derleme/avuc_hazirla.py --dis-kucultme   (onnx/avuc_c.onnx -> onnx/avuc_d.onnx; 4. adımdan sonra)
+#      Kartta avuc_c'nin ilk kesiti (ön kısım) bile yanlış çıktı (taklitte doğru): şüpheli, A·Y·Aᵀ MatMul küçültmesi
+#      (K=640). avuc_d'de küçültme modelin dışında, A53'te (el_bulucu.avuc_girisi_192, cv2.INTER_AREA): girişler
+#      y [1,1,192,192], uv [1,96,96,2] uint8; içinde yalnız ortak.ModelIciOnIsleme (NV12 -> RGB) + avuc_c'nin
+#      MediaPipe kısmı (7x7 simetrik Conv, PReLU -> Relu/Mul/Add). MatMul yok.
 #   4) python derleme/avuc_hazirla.py --yeniden-yaz   (onnx/avuc.onnx -> onnx/avuc_c.onnx; kartta takılmaya karşı)
 #      Kart TIDL 11_00_06_00'a kilitli; TI'ın bilinen hataları: TIDL-8902/4271 (asimetrik dolgulu Conv yalnız kartta
 #      takılır; 11_02_20'de düzeldi), TIDL-2990 (PReLU eğimi yanlış okunur, "Random bias"; 11_01_05'te düzeldi).
@@ -183,7 +188,54 @@ def yeniden_yaz(model, onnx):
     return model, conv_say, prelu_say
 
 
+def dis_kucultme():
+    """5. adım: onnx/avuc_c.onnx -> onnx/avuc_d.onnx (küçültme dışarıda). Dönüş: model."""
+    import onnx
+    import torch
+    from onnx import compose, utils
+
+    import ortak
+    from el_bulucu import AVUC
+    govde = "onnx/ti/avuc_c_govde.onnx"
+    utils.extract_model("onnx/avuc_c.onnx", govde, ["rgb_on"], list(CIKISLAR.values()))
+    on_dosya = "onnx/ti/avuc_d_on_kisim.onnx"
+    torch.onnx.export(ortak.ModelIciOnIsleme().eval(), (torch.zeros(1, 1, AVUC, AVUC, dtype=torch.uint8),
+                                                        torch.zeros(1, AVUC // 2, AVUC // 2, 2, dtype=torch.uint8)),
+                      on_dosya, input_names=["y", "uv"], output_names=["rgb_d"], opset_version=13, dynamo=False)
+    on = onnx.load(on_dosya)
+    g = onnx.load(govde)
+    on.ir_version = g.ir_version
+    del on.opset_import[:]
+    on.opset_import.extend(g.opset_import)
+    on = compose.add_prefix(on, prefix="on_", rename_inputs=False, rename_outputs=False)
+    m = compose.merge_models(on, g, io_map=[("rgb_d", "rgb_on")])
+    assert not any(n.op_type == "MatMul" for n in m.graph.node)
+    onnx.checker.check_model(m)
+    onnx.save(m, "onnx/avuc_d.onnx")
+    return m
+
+
 def main():
+    if "--dis-kucultme" in sys.argv:
+        import glob
+
+        import onnxruntime as ort
+
+        from el_bulucu import avuc_girisi_192
+        m = dis_kucultme()
+        c_s = ort.InferenceSession("onnx/avuc_c.onnx", providers=["CPUExecutionProvider"])
+        d_s = ort.InferenceSession("onnx/avuc_d.onnx", providers=["CPUExecutionProvider"])
+        fark = goreli = 0.0
+        for f in sorted(glob.glob("kalibrasyon/avuc/*.npz")):
+            d = np.load(f)
+            y, uv = avuc_girisi_192(d["y"], d["uv"])
+            for x, z in zip(c_s.run(None, {"y": d["y"], "uv": d["uv"]}), d_s.run(None, {"y": y, "uv": uv})):
+                fark = max(fark, float(np.abs(x - z).max()))
+                goreli = max(goreli, float(np.abs(x - z).max() / np.abs(x).max()))
+        print(f"onnx/avuc_d.onnx: {len(m.graph.node)} düğüm (MatMul yok), girişler "
+              f"{[(i.name, [d.dim_value for d in i.type.tensor_type.shape.dim]) for i in m.graph.input]}; "
+              f"kalibrasyon karelerinde avuc_c'den en büyük fark {fark:.4f} (göreli {goreli:.4f})")
+        return
     if "--yeniden-yaz" in sys.argv:
         import glob
 

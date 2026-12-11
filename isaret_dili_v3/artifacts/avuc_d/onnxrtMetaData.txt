@@ -1,0 +1,7 @@
+numGraphNodes=233
+0:subGraphName=subgraph_0
+0:numInputs=2
+0:numOutputs=4
+0:inputIdx=0,1
+0:inDataNames=y,uv
+0:outDataNames=kutu16,skor16,kutu8,skor8

@@ -106,7 +106,15 @@ ISLER = [
 
 AVUC_DENEME = {"avuc_a": "avuc", "avuc_c": "avuc_c", "avuc_c16": "avuc_c"}     # derleme adı -> onnx/<ad>.onnx
 # avuc_kes/<ad>: avuc_kes.py'nin kesitleri (onnx/avuc_kes/<ad>.onnx), avucun kalibrasyon kareleriyle
-ISLER += [(s, BIT, {"advanced_options:calibration_iterations": 10}) for s in SECILEN if s.startswith("avuc_kes/")]
+# avuc_d: küçültme modelin dışında (avuc_hazirla.py --dis-kucultme; giriş 192x192, el_bulucu.avuc_girisi_192), BIT
+# bitle; avuc_kes_d/<ad>: onun kesitleri. 8 bitte ön kısım ve çıkışlar 16 bit.
+_d_onnx = onnx.load("onnx/avuc_d.onnx", load_external_data=False) if os.path.exists("onnx/avuc_d.onnx") else None
+AVUC_D_16BIT = ", ".join([o for n in _d_onnx.graph.node if n.op_type != "Constant" and n.name.startswith("on_/")
+                          for o in n.output] + ["skor8", "kutu8", "skor16", "kutu16"]) if _d_onnx is not None else ""
+ISLER += [("avuc_d", BIT, {"advanced_options:calibration_iterations": 10,
+                           **({"advanced_options:output_feature_16bit_names_list": AVUC_D_16BIT} if BIT == 8 else {})})]
+ISLER += [(s, BIT, {"advanced_options:calibration_iterations": 10}) for s in SECILEN
+          if s.startswith("avuc_kes/") or s.startswith("avuc_kes_d/")]
 
 
 def basarim(klasor):
@@ -133,7 +141,7 @@ def basarim(klasor):
 
 for ad, bit, ek in [i for i in ISLER if i[0] in SECILEN]:
     model = f"onnx/{AVUC_DENEME.get(ad, ad)}.onnx"
-    ornekler = sorted(glob.glob(f"kalibrasyon/{'avuc' if ad in AVUC_DENEME or ad.startswith('avuc_kes/') else ad}/*.npz"))
+    ornekler = sorted(glob.glob(f"kalibrasyon/{'avuc' if ad in AVUC_DENEME or ad.startswith('avuc_kes') or ad == 'avuc_d' else ad}/*.npz"))
     ornekler = ornekler[:12] if ad == "poz" else ornekler     # TI'ın ayarı: iskelet modeli için 12 kare
     if not ornekler:
         raise SystemExit(f"kalibrasyon/{ad} boş: önce kalibrasyon_hazirla.py çalıştır")
@@ -150,8 +158,14 @@ for ad, bit, ek in [i for i in ISLER if i[0] in SECILEN]:
                                  providers=["TIDLCompilationProvider", "CPUExecutionProvider"],
                                  provider_options=[ayarlar, {}])
     girisler = [g.name for g in oturum.get_inputs()]          # yalnız iskelet okuyan zaman modeli olabilir
+    kucult = oturum.get_inputs()[0].shape[-1] == 192            # avuc_d ve kesitleri: küçültme dışarıda
+    if kucult:
+        sys.path.insert(0, os.path.abspath("cekirdek"))
+        from el_bulucu import avuc_girisi_192
     for f in ornekler:
-        d = np.load(f)
+        d = dict(np.load(f))
+        if kucult:
+            d["y"], d["uv"] = avuc_girisi_192(d["y"], d["uv"])
         oturum.run(None, {k: d[k] for k in girisler})
     del oturum                                      # artifact dosyaları burada yazılır
     alt_graf = sum(1 for d in os.listdir(klasor) if d.endswith("_tidl_net.bin"))

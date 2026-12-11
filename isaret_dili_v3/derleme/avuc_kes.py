@@ -2,8 +2,10 @@
 # keser. Her kesitin girişi aynı (y, uv), çıkışı o noktadaki tensör. Kartta katman izi (debug_level 3) C7x_2'yi
 # kilitlediği için hatalı katman böyle aranır: kesitler 16 bit derlenir (derle.py artifacts_16 16 avuc_kes/<ad>), kartta
 # deneyler/ara_karsilastir.py her birini float'la karşılaştırır; ilk bozulan kesit hatalı katmanı gösterir.
-# Kullanım:  python derleme/avuc_kes.py            -> onnx/avuc_kes/<ad>.onnx (adlar model sırasında)
+# Kullanım:  python derleme/avuc_kes.py            -> onnx/avuc_kes/<ad>.onnx   (avuc_c; adlar model sırasında)
+#            python derleme/avuc_kes.py --d        -> onnx/avuc_kes_d/<ad>.onnx (avuc_d: küçültme dışarıda, ilk kesit 01_yuv)
 import os
+import sys
 
 import onnx
 from onnx import utils
@@ -26,6 +28,11 @@ KESITLER = {
 
 
 def main():
+    global MODEL, KLASOR, KESITLER
+    if "--d" in sys.argv:
+        MODEL, KLASOR = "onnx/avuc_d.onnx", "onnx/avuc_kes_d"
+        KESITLER = {("01_yuv" if k == "01_on_isleme" else k): (["rgb_d"] if k == "01_on_isleme" else v)
+                    for k, v in KESITLER.items()}
     m = onnx.load(MODEL)
     uretici = {o: n for n in m.graph.node for o in n.output}
     for ad, cikislar in KESITLER.items():

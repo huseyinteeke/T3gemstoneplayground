@@ -16,17 +16,19 @@ import el_bulucu
 import tanima
 from avuc_hazirla import avuc_ham
 
-KAYNAK = {"avuc": "avuc", "avuc_a": "avuc", "avuc_c": "avuc_c", "avuc_c16": "avuc_c"}
+KAYNAK = {"avuc": "avuc", "avuc_a": "avuc", "avuc_c": "avuc_c", "avuc_c16": "avuc_c", "avuc_d": "avuc_d"}
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("derleme", help="artifacts_16 altındaki klasör: avuc, avuc_a, avuc_c, avuc_c16")
     ap.add_argument("--kare", type=int, default=3, help="0: bütün kalibrasyon kareleri")
+    ap.add_argument("--kok", default="artifacts_16", help="derleme klasörünün kökü (8 bit avuc_d: artifacts)")
     a = ap.parse_args()
     model = f"onnx/{KAYNAK[a.derleme]}.onnx"
     f = tanima.oturum(model)
-    q = tanima.oturum(model, f"artifacts_16/{a.derleme}")
+    q = tanima.oturum(model, f"{a.kok}/{a.derleme}")
+    kucult = f.get_inputs()[0].shape[-1] == 192          # avuc_d: küçültme modelin dışında
     ornekler = sorted(glob.glob("kalibrasyon/avuc/*.npz"))
     secim = ornekler if a.kare <= 0 else ornekler[::max(1, len(ornekler) // a.kare)][:a.kare]
     bulunan = toplam = fazla = 0
@@ -34,6 +36,8 @@ def main():
     for yol in secim:
         d = np.load(yol)
         g = {"y": d["y"], "uv": d["uv"]}
+        if kucult:
+            g["y"], g["uv"] = el_bulucu.avuc_girisi_192(d["y"], d["uv"])
         t = time.time()
         cq = q.run(None, g)
         sure = time.time() - t

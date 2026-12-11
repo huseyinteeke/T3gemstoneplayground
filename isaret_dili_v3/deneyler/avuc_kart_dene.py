@@ -68,6 +68,9 @@ def main():
             os.remove(f)
 
     ref = None if a.float_yok else oturum(a.onnx, None)
+    if (ref or oturum(a.onnx, None)).get_inputs()[0].shape[-1] == 192:     # avuc_d: küçültme modelin dışında
+        girdiler = [eb.avuc_girisi_192(Y, UV) for Y, UV in girdiler]
+        print("Giriş 192x192: küçültme A53'te (el_bulucu.avuc_girisi_192)", flush=True)
     print(f"Derleme: {a.artifacts}  (net başlığı: ", end="")
     with open(os.path.join(a.artifacts, "subgraph_0_tidl_net.bin"), "rb") as f:
         print(f.read(4).hex(" "), "; 29 04 25 20 olmalı)", flush=True)

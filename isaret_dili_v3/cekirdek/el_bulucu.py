@@ -258,3 +258,17 @@ def avuc_girisi_numpy(Y, UV):
     yuv = np.concatenate([y[..., None], uv], -1)
     rgb = np.clip(yuv @ ortak.YUV_RGB.T + ortak.YUV_RGB_EK, 0, 255) / 255.0
     return rgb.transpose(2, 0, 1)[None].astype(np.float32)
+
+
+def avuc_girisi_192(Y, UV):
+    """avuc_d.onnx'in girişi (küçültme modelin dışında, A53'te; avuc_c'deki MatMul küçültmesi kartta yanlış
+    hesaplanıyordu): 640'lık NV12'nin sol üstteki 512x512'si (görüntünün tamamı) -> 192x192, alan ortalaması
+    (cv2.INTER_AREA). Y: [640, 640] ya da [1, 1, 640, 640] uint8; UV: [320, 320, 2] ya da [1, 320, 320, 2] uint8.
+    Dönüş: y [1, 1, 192, 192], uv [1, 96, 96, 2] uint8."""
+    import cv2
+    Y = np.asarray(Y).reshape(Y.shape[-2:])
+    UV = np.asarray(UV).reshape(UV.shape[-3:])
+    y = cv2.resize(np.ascontiguousarray(Y[:AVUC_ALAN, :AVUC_ALAN]), (AVUC, AVUC), interpolation=cv2.INTER_AREA)
+    uv = cv2.resize(np.ascontiguousarray(UV[:AVUC_ALAN // 2, :AVUC_ALAN // 2]), (AVUC // 2, AVUC // 2),
+                    interpolation=cv2.INTER_AREA)
+    return y[None, None], uv[None]

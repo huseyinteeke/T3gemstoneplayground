@@ -1,7 +1,8 @@
 # ara_karsilastir.py — bir ONNX modelinin TIDL derlemesini kartta float (A53, ONNX Runtime) ile aynı girişte
 # karşılaştırır. Avuç bulucunun kartta yanlış sonuç veren katmanını bulmak için: WSL modeli ara noktalarda keser
 # (onnx/avuc_kes/<ad>.onnx, artifacts_16/avuc_kes/<ad>/), bu betik her kesiti dener; float'tan ilk ayrılan kesit
-# hatalı katmanı gösterir. Giriş avuç bulucunun girişi (y, uv), videodan ortak.poz_girisi ile.
+# hatalı katmanı gösterir. Giriş avuç bulucunun girişi (y, uv), videodan ortak.poz_girisi ile; modelin y girişi
+# 192x192 ise (avuc_d, avuc_kes_d: küçültme dışarıda) el_bulucu.avuc_girisi_192 ile küçültülür.
 #
 #   sudo python3 deneyler/ara_karsilastir.py VIDEO --kesitler onnx/avuc_kes --artifacts artifacts_16/avuc_kes [--kare 3]
 #
@@ -34,6 +35,9 @@ def tek(a):
     sec = np.linspace(len(kareler) * 0.3, len(kareler) * 0.7, a.kare).round().astype(int)
     girdiler = [ortak.poz_girisi(kareler[i])[:2] for i in sec]
     ref = oturum(a.onnx, None)
+    if ref.get_inputs()[0].shape[-1] == 192:          # avuc_d / avuc_kes_d: küçültme modelin dışında
+        from el_bulucu import avuc_girisi_192
+        girdiler = [avuc_girisi_192(Y, UV) for Y, UV in girdiler]
     s = oturum(a.onnx, a.tek, cekirdek=2)
     bekci = threading.Timer(60, lambda: print("UYARI: 60 s'dir dönmedi, TAKILIYOR", flush=True))
     bekci.daemon = True
