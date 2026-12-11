@@ -33,10 +33,10 @@ Kurulum tamamlandıktan sonra uygulama internet bağlantısı olmadan çalışma
 pip3 install -r requirements.txt
 
 # Uygulamayı çalıştırma: canlı kamera (görüntü ve sonuçlar http://<kartın-adresi>:8000 adresinde)
-sudo python3 src/canli_tani.py --el-bulucu iskelet
+sudo python3 src/canli_tani.py
 
 # Tek bir video ya da video klasörü
-sudo python3 src/kart_tani.py <video ya da klasör> --el-bulucu iskelet
+sudo python3 src/kart_tani.py <video ya da klasör>
 
 # test-seti/ ile değerlendirme (repo kök dizininden; degerlendir.sh'ı çalıştırır)
 sudo python3 olcum/calistir.py --takim isaret-dili
@@ -86,9 +86,9 @@ sudo python3 olcum/calistir.py --takim isaret-dili
   | Kişi seçimi, nokta normalizasyonu, kırpma ağırlık matrisleri, karar | A53 (numpy) |
 
   İskelet ve el modelleri iki C7x'te aynı anda çalışır: kare t'nin iskeleti hesaplanırken kare t−1'in elleri
-  işlenir. El kırpması iskeletten kurulur (`--el-bulucu iskelet`). Kodda iskeletten bağımsız bir avuç bulucu
+  işlenir. El kırpması önceki karenin el noktalarından (takip), el kaybolunca iskeletten kurulur (`--el-bulucu iskelet_takip`, varsayılan). Kodda iskeletten bağımsız bir avuç bulucu
   (MediaPipe palm detection) da vardır, ancak 8 bit derlemesi Edge AI 11.0 kartında takıldığı için
-  değerlendirmede kullanılmaz. [Zaman modeli avuç bulucu yoluyla eğitildi; iskelet yolunda AUTSL testinde 0,953 yerine 0,927. Avuç bulucu
+  değerlendirmede kullanılmaz. [Zaman modeli avuç bulucu yoluyla eğitildi; AUTSL testinde kart gibi kesilmiş kadrajda iskelet + takip yolunda 0,953 yerine 0,939. Avuç bulucu
   düzelir ya da model iskelet yoluyla yeniden eğitilirse bu not güncellenecek.]
 - **Hazır model kullanıldıysa:** TI YOLOX-s-pose-ti-lite (TI edgeai-modelzoo; BSD-3-Clause / Apache 2.0) ve
   MediaPipe Hands (Google; Apache 2.0). Ayrıntılar ve yapılan değişiklikler: `docs/UCUNCU_TARAF.md`.

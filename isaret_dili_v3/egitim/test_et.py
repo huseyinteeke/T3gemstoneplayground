@@ -63,8 +63,8 @@ def main():
     ap.add_argument("--poz-float", action="store_true", help="--artifacts ile: iskelet modelini float çalıştır")
     ap.add_argument("--json", default=None, help="ayrıntılı sonuçların yazılacağı dosya")
     ap.add_argument("--yok-kayma", type=float, default=0.0, help="'işaret yok' logit'inden çıkarılır (tanima.py)")
-    ap.add_argument("--el-bulucu", default="avuc", choices=("avuc", "iskelet"),
-                    help="el kırpması: avuç bulucu (varsayılan; zaman modeli bununla eğitildi) ya da eski iskelet yolu")
+    ap.add_argument("--el-bulucu", default="avuc", choices=tanima.EL_BULUCULAR,
+                    help="el kırpması: avuc (varsayılan; zaman modeli bununla eğitildi), iskelet_takip (kartın yolu) ya da iskelet")
     ap.add_argument("--takipsiz", action="store_true", help="yalnız avuç bulucu (takip ve iskelet yedeği yok; zaman modeli takipli yolla eğitildi)")
     a = ap.parse_args()
 

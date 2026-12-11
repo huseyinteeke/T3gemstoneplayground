@@ -33,7 +33,7 @@ avucun altına düşüyor ve el modeli eli kaybediyor. 8 bit nicemleme ya da isk
    yedekler (omuz -> bilek) kullanılmaz, çünkü sorun tam olarak onlardı.
 
 Aynı el iki tarafa birden atanmaz. Zaman modeli bu yolla eğitildi; kartta takıldığı için (aşağıda) kart betiklerinde
-varsayılan şimdilik `--el-bulucu iskelet`. `--el-bulucu avuc` bu yolu seçer, `--takipsiz` yalnız avuç bulucuyu, `--el-bulucu iskelet`
+varsayılan şimdilik `--el-bulucu iskelet_takip` (avuç bulucusuz: takip, sonra iskelet). `--el-bulucu avuc` bu yolu seçer, `--takipsiz` yalnız avuç bulucuyu, `--el-bulucu iskelet`
 eski yolu kullanır (`kart_tani.py`, `canli_tani.py`, `canli.py`, `test_et.py`).
 
 ## Ölçümler (AUTSL test, eğitimde olmayan 6 işaretçi; PC, float)

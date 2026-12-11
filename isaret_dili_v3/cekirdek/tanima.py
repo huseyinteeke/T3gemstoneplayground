@@ -4,9 +4,10 @@
 # 512, sol üste yaslı, kalan yer gri) ve ölçek. El kırpması el modelinin içindedir (C7x_1): A53 yalnızca her el
 # için kırpmanın ağırlık matrislerini kurar (ortak.ElKirpmaGirdileri, PC'de ~0,2 ms).
 # Kartta iskelet modeli C7x_2'de, el ve zaman modelleri C7x_1'de; ikisi aynı anda (ardışık düzen) çalışır.
-# El kırpmaları (el_bulucu="avuc", varsayılan): avuç bulucu (onnx/avuc.onnx) iskeletle aynı girişte, iskeletten
-# sonra aynı çekirdekte (C7x_2) çalışır; çözme, sol/sağ ve takip A53'te (el_bulucu.py). "iskelet": eski yol
-# (ortak.el_kutulari: dirsek -> bilek yönünden kutu).
+# El kırpmaları (el_bulucu="avuc"): avuç bulucu (onnx/avuc.onnx) iskeletle aynı girişte, iskeletten sonra aynı
+# çekirdekte (C7x_2) çalışır; çözme, sol/sağ ve takip A53'te (el_bulucu.py). "iskelet_takip" (kartta varsayılan):
+# önce önceki karenin el noktalarından kutu, el kaybolunca iskelet kutusu; C7x'e iş eklemez. "iskelet": yalnız
+# iskelet kutusu (ortak.el_kutulari: dirsek -> bilek yönünden).
 
 import sys as _sys  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
@@ -31,6 +32,7 @@ import ortak
 from avuc_hazirla import avuc_ham
 from ortak import KELIMELER, N, P
 
+EL_BULUCULAR = ("iskelet_takip", "iskelet", "avuc")   # el kırpmasının yolu (Tanici, betiklerin --el-bulucu'su)
 AVUC_BOYUT = {1152: 0, 20736: 1, 864: 2, 15552: 3}   # avuç modelinin çıkışları boyuta göre: skor8, kutu8, skor16, kutu16
 
 KARTTA = platform.machine() == "aarch64"
@@ -84,16 +86,18 @@ class Tanici:
     A53'te numpy, el modeli onnx/el_kirpik.onnx; yalnızca kartta iki yolun hızını karşılaştırmak için).
     yok_kayma: "işaret yok" logit'inden çıkarılır. 0: çapraz doğrulamada dengeli nokta (kaçırma ile yanlış alarm);
     büyüdükçe kelimeler daha az kaçırılır, başka hareketler daha sık kelime sanılır (docs/SONUCLAR.md'de tablo).
-    el_bulucu: "avuc" (iskeletten bağımsız avuç bulucu + takip; zaman modeli bununla eğitildi) ya da "iskelet"
-    (eski yol; yalnız bununla eğitilmiş bir zaman modeliyle anlamlı). takip=True (ozellik_cikar.py'deki "avuct"):
+    el_bulucu: "avuc" (iskeletten bağımsız avuç bulucu + takip; zaman modeli bununla eğitildi), "iskelet_takip"
+    (avuç bulucusuz: önce takip, el kaybolunca iskelet kutusu; el_bulucu.el_kutulari_iskelet_takip) ya da "iskelet"
+    (yalnız iskelet kutusu). AUTSL testinde, kart gibi kesilmiş kadrajda, S6b ile: avuc 0,953, iskelet_takip 0,939,
+    iskelet 0,904 (PC, float; deneyler/el_ust_sinir/RAPOR.md). takip (yalnız "avuc" için) True (ozellik_cikar.py'deki "avuct"):
     önce önceki karenin el noktalarından kırpma, el kaybolunca avuç bulucu, o da yoksa ve dirsek görünüyorsa iskelet
     kutusu. takip=False: yalnız avuç bulucu ("avuc")."""
 
     def __init__(self, onnx_klasoru="onnx", artifacts=None, onbellek=None, poz_float=False, kirpma="model",
                  zaman=True, yok_kayma=0.0, el_artifacts=None, el_bulucu="avuc", takip=True):
         self.yok_kayma = float(yok_kayma)
-        if el_bulucu not in ("avuc", "iskelet"):
-            raise ValueError(f"el_bulucu: avuc ya da iskelet olmalı, {el_bulucu!r} verildi")
+        if el_bulucu not in EL_BULUCULAR:
+            raise ValueError(f"el_bulucu: {', '.join(EL_BULUCULAR)} olmalı, {el_bulucu!r} verildi")
         self.el_bulucu, self.takip = el_bulucu, takip
         art = (lambda ad: None) if artifacts is None else (lambda ad: os.path.join(artifacts, ad))
         if artifacts is not None and el_artifacts:      # el modelinin başka bir derlemesi (ör. 8 bit denemesi)
@@ -205,6 +209,8 @@ class Tanici:
         if self.el_bulucu == "avuc":
             kutular = eb.el_kutulari_dedektor(avuc, noktalar, kisi_kutu, *(
                 (self.onceki_el, True, True) if self.takip else (None, False, False)))
+        elif self.el_bulucu == "iskelet_takip":
+            kutular = eb.el_kutulari_iskelet_takip(noktalar, self.onceki_el)
         else:
             kutular = ortak.el_kutulari(noktalar) if noktalar is not None else (None, None)
         pr("el: kutular", t)

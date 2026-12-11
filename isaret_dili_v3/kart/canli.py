@@ -244,8 +244,9 @@ def main():
     ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
     ap.add_argument("--arm", action="store_true", help="ölçeklemeyi VPAC yerine A53'te yap")
     ap.add_argument("--yok-kayma", type=float, default=0.0)
-    ap.add_argument("--el-bulucu", default="iskelet", choices=("avuc", "iskelet"),
-                    help="el kırpması: iskelet yolu (kartta varsayılan) ya da avuç bulucu (zaman modeli bununla "
+    ap.add_argument("--el-bulucu", default="iskelet_takip", choices=tanima.EL_BULUCULAR,
+                    help="el kırpması: iskelet_takip (varsayılan: önce önceki karenin el noktaları, el kaybolunca "
+                         "iskelet), iskelet (yalnız iskelet) ya da avuc (avuç bulucu + takip; zaman modeli bununla "
                          "eğitildi, ama 8 bit avuç modeli Edge AI 11.0 kartında ilk karede takılıyor: docs/SORUNLAR.md)")
     ap.add_argument("--takipsiz", action="store_true", help="yalnız avuç bulucu (takip ve iskelet yedeği yok; zaman modeli takipli yolla eğitildi)")
     ap.add_argument("--el", default=None, help="el modelinin başka bir derleme klasörü (ör. artifacts_deneme/el_8bit)")

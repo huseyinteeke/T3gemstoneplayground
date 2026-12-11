@@ -20,6 +20,9 @@ Kartta (T3 Gemstone O1, Edge AI 11.0) ve derlemede yaşananlar. Her madde: belir
 - **Etkisi:** zaman modeli (S6b) avuç + takip yolunun el özellikleriyle eğitildi; kart iskelet yolunda çalışıyor.
   AUTSL testinde (tam kadraj, PC, float) **0,953 → 0,927**. Kart kadrajıyla kesilmiş kliplerde iskelet yolu henüz
   ölçülmedi; orada fark daha büyük olabilir (kart koşulunda el bulma: avuç + takip 0,521, iskelet 0,282).
+  **Kart kadrajında ölçüldü (WSL, PC, float; `deneyler/el_ust_sinir/RAPOR.md`):** avuç + takip 0,953, yalnız iskelet
+  0,904, **iskelet + takip 0,939**. Takip, avuç bulucu olmadan kaybın ~%70'ini geri getiriyor (el bulma oranı aynı;
+  kutu elin üstüne oturuyor) ve C7x'e iş eklemiyor: kartta varsayılan `--el-bulucu iskelet_takip`.
   Avuç bulucu düzelmezse zaman modeli kartın yoluyla (iskelet ya da iskelet + takip) yeniden eğitilmeli. WSL'nin
   6 tohumlu deneyinde (kesilmiş klipler olmadan) iskelet yoluyla eğitilip iskelet yoluyla sınanan model F1 0,942,
   avuç yoluyla eğitilip sınanan 0,926 verdi: eğitim ile kartın yolu aynı olduğu sürece iskelet yolu da yeterli

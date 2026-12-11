@@ -34,7 +34,7 @@ FPS'i, kare süresi (iskelet, el, elin A53 payı) ve kameranın pozlama/kazanç 
 
 | Seçenek | Varsayılan | Açıklama |
 |---|---|---|
-| `--el-bulucu` | iskelet | El kırpması iskeletten. `avuc`: avuç bulucu + takip (zaman modeli bununla eğitildi; kartta takılıyor, [SORUNLAR.md](SORUNLAR.md)) |
+| `--el-bulucu` | iskelet_takip | El kırpması önce önceki karenin el noktalarından (takip), el kaybolunca iskeletten; C7x'e iş eklemez. `iskelet`: yalnız iskelet. `avuc`: avuç bulucu + takip (zaman modeli bununla eğitildi; kartta takılıyor, [SORUNLAR.md](SORUNLAR.md)) |
 | `--poz-ust` | 2615 | Yazılım pozlamasının üst sınırı (satır; ~12,6 µs/satır, 2615 ≈ 33 ms). Aydınlık ortamda 800 (≈10 ms) daha keskin |
 | `--renk` | rgb | `rgb`: RGB'de gri dünya beyaz dengesi (daha doğru). `uv`: ISP çıktısı doğrudan, U/V kaydırması (~0,7 FPS hızlı) |
 | `--oto-poz` | yazilim | `2a`: TI'ın 2A'sı + kazanç çevirici (eski yol, titreyebilir) |
