@@ -4,19 +4,35 @@ Kartta (T3 Gemstone O1, Edge AI 11.0) ve derlemede yaşananlar. Her madde: belir
 
 ## Açık sorunlar
 
-### 8 bit avuç bulucu kartta takılıyor
-- **Belirti:** `--el-bulucu avuc` ile ilk karede C7x çağrısı geri dönmüyor; işlenen FPS 0,0.
-- **Olası nedenler** (TI'ın sürüm notlarındaki bilinen hatalar; hangisi olduğu kartta henüz ayrıştırılmadı):
-  - Asimetrik ya da standart dışı dolgulu (pad) evrişimler **yalnız kartta** takılıyor (TIDL-8902, 11_02_20'de
-    düzeltildi; TIDL-4271). Avuç modeli TFLite'tan geldiği için stride-2 katmanlarda asimetrik dolgu kullanıyor;
-    `avuc_hazirla.py` yalnız kanal eksenindeki dolguları 1x1 evrişime çevirdi.
-  - PReLU eğimi yanlış okunuyor, çıktılar yanlış (TIDL-2990, 11_01_05'te düzeltildi). Derlemede her PReLU için çıkan
-    "bias cannot be found ... Random bias" uyarısının devamı "Results are all random!": zararsız değil. Eğim şekli
-    `[C,1,1]`'e çevrilmişti, uyarı gitmedi.
-  - Kart 11_00_06_00'a kilitli olduğu için sürüm yükseltilemez; model yeniden yazılmalı.
-- **Yapılacak (WSL + kart):** `deny_list` ile önce `Pad`, sonra `PRelu` CPU'ya itilip kartta takılmanın kaynağı
-  bulunur; asimetrik dolgular evrişimin kendi dolgusuna katlanır, PReLU `Relu(x) − a·Relu(−x)` olarak yazılır; 11_00_06
-  ile derlenip kartta tek kareyle denenir. Ayrıntı: [EL_BULUCU.md](EL_BULUCU.md).
+### Avuç bulucu kartta takılıyordu; düzeltilmiş sürümü çalışıyor ama yanlış sonuç veriyor
+- **Belirti (eski `avuc`):** `--el-bulucu avuc` ile ilk karede C7x çağrısı geri dönmüyor; işlenen FPS 0,0.
+- **Nedeni:** TI'ın bilinen hataları; kart 11_00_06_00'a kilitli olduğu için sürüm yükseltilemiyor:
+  - Asimetrik dolgulu evrişimler **yalnız kartta** takılıyor (TIDL-8902, 11_02_20'de düzeltildi; TIDL-4271). Avuç
+    modelinde 5 tane var: hepsi 5×5, adım 2, dolgu [1,1,2,2] (ilk evrişim ve depthwise_conv2d_4/9/14/19). Ayrı Pad
+    düğümü yok (kanal dolguları `avuc_hazirla.py`'de 1×1 evrişime çevrilmişti).
+  - PReLU eğimi yanlış okunuyor (TIDL-2990, 11_01_05'te düzeldi; "Random bias ... Results are all random!"). 31 PReLU var.
+- **Yapılan (WSL, 11 Aralık):** `avuc_hazirla.py --yeniden-yaz` ile `onnx/avuc_c.onnx`: 5×5 çekirdeklerin başına iki
+  sıfır satır/sütun eklenip 7×7 yapıldı, dolgu simetrik 3 (pencere ve çıkış aynı); PReLU =
+  `Add(Mul(Relu(x), 1−a), Mul(x, a))` (Sub yok). Float'ta özgün modelle aynı (ham fark ≤ 1,2·10⁻⁴, avuçlar birebir).
+  Derlemeler: `avuc_c` (8 bit), `avuc_c16` (16 bit), `avuc_a` (özgün model, PRelu'lar CPU'da; yalnız teşhis).
+- **Kartta sonuç** (`deneyler/avuc_kart_dene.py`, 5 AUTSL test klibi × 20 kare):
+
+  | Derleme | Açılış | Süre (C7x_2) | Float'ın 183 avucundan kartın bulduğu | IoU > 0,5 |
+  |---|---|---|---|---|
+  | `avuc_c16` | çalışıyor, takılmıyor | 54 ms | 21 | 3 |
+  | `avuc_c` | çalışıyor, takılmıyor | 27 ms | 3 | 1 |
+  | `avuc_a` | açılmıyor (`TIVX_CMD_NODE_CREATE failed`) | – | – | – |
+
+  Takılma çözüldü; 1 alt grafik, 237/237 düğüm C7x'te. Ama çıktı float'tan çok farklı (skoru > 0,1 çapalarda logit
+  farkı 5–10), oysa WSL'nin PC taklidinde `avuc_c16` 31 avucun 30'unu buluyor: **kart, taklitten farklı hesaplıyor**
+  (kartın optimize çekirdeklerindeki bir hata; şüpheli 7×7 adım-2 depthwise). Hız da beklenenden kötü (taklitçi ~4,7
+  ms demişti): iskeletle aynı çekirdekte her karede çalışırsa ~14 FPS. Bu yüzden düzelse de yalnız "el kaybolunca ve
+  bilek kadrajdayken" çalıştırılacak.
+- **Sıradaki (WSL + kart):** `avuc_c.onnx` ara noktalarda kesilip (ön işleme, ilk evrişim, her dw, son özellik)
+  16 bit derlenecek (`onnx/avuc_kes/`, `artifacts_16/avuc_kes/`); kartta `deneyler/ara_karsilastir.py` her kesiti
+  float ile karşılaştırır, ilk bozulan kesit hatalı katmanı gösterir. O katman başka biçimde yazılacak (ayrı simetrik
+  dolgu + 5×5 + dilimleme ya da adım-1 evrişim + seyrekleştirme).
+- **Kartta katman izi kullanma:** `debug_level 3` C7x_2'yi kilitledi (bkz. "C7x kilitlendi").
 - **Etkisi:** zaman modeli (S6b) avuç + takip yolunun el özellikleriyle eğitildi; kart iskelet yolunda çalışıyor.
   AUTSL testinde (tam kadraj, PC, float) **0,953 → 0,927**. Kart kadrajıyla kesilmiş kliplerde iskelet yolu henüz
   ölçülmedi; orada fark daha büyük olabilir (kart koşulunda el bulma: avuç + takip 0,521, iskelet 0,282).
@@ -32,7 +48,7 @@ Kartta (T3 Gemstone O1, Edge AI 11.0) ve derlemede yaşananlar. Her madde: belir
 - **Neden:** iskelet yolu el kutusunu dirsek → bilek yönünden kurar. Kamera yakın ve alçakken dirsekler kadraj
   dışında kalıyor (dirsek güveni 0,01–0,14); omuz → bilek yedeğinde iki nokta çok yakın, kutu avucun altına düşüyor.
   8 bit nicemleme ya da iskelet modeli sorun değil (float ile kart arasında omuzlarda 5–6 piksel fark).
-- **Çözüm:** iskeletten bağımsız avuç bulucu + takip yazıldı (yukarıdaki sorun yüzünden kartta henüz kullanılamıyor).
+- **Çözüm:** kartta iskelet + takip (`--el-bulucu iskelet_takip`, varsayılan): önceki karenin el noktalarından kutu. Avuç bulucu + takip yazıldı, yukarıdaki sorun yüzünden kartta henüz kullanılamıyor.
   O zamana kadar: kamerayı biraz uzaklaştır, dirsekler kadrajda kalsın.
 
 ### Teslim test seti yok
@@ -79,8 +95,14 @@ Kartta (T3 Gemstone O1, Edge AI 11.0) ve derlemede yaşananlar. Her madde: belir
 ### C7x kilitlendi (modeller yüklenmiyor ya da 0 FPS)
 - **Belirti:** "Unable to create TX channels" (rpmsg), `TIVX_CMD_NODE_CREATE failed`, ilk karede takılma.
 - **Neden:** TIDL süreci `kill -9` ya da `os._exit` ile oturumlar kapatılmadan öldürüldü.
-- **Çözüm:** kartı fişten çekip açmak (sıcak yeniden başlatma bazen yetmiyor). Önlem: her zaman Ctrl+C; betikler
-  TIDL oturumlarını kapatıp çıkar. TIDL süreçlerinde `kill -9` kullanma.
+- **Neden (11 Aralık):** TIDL `debug_level 3` (katman izi) kartta ilk çağrıda C7x_2'yi kilitledi.
+- **Çözüm:** kartı kapatıp **bütün kablolarını** (güç ve bilgisayara giden USB) çıkarmak, ~30 s beklemek. Sıcak
+  yeniden başlatma, hatta yalnız güç kablosunu çekip takmak (11 Aralık'ta iki kez) yetmedi: C7x_2 açılışta kanallarını
+  hiç açmadı. Önlem: her zaman Ctrl+C; betikler TIDL oturumlarını kapatıp çıkar. TIDL süreçlerinde `kill -9` ve kartta
+  `debug_level` > 0 kullanma.
+- **Sağlıklı açılış kontrolü:** `dmesg | grep "creating channel"` her virtio (0, 1, 2) için `0xd`, `0x15` ve
+  `ti.ipc4.ping-pong` göstermeli. C7x_2'ninki (virtio2) yoksa yukarıdaki çözüm.
+- **Açılıştan hemen sonra:** ~1 dk dolmadan başlatılan TIDL süreci aynı hatayı verebilir; 2 dk bekle.
 
 ### Derlenmiş model kartta açılmıyor
 - **Neden:** kartın C7x yazılımı yalnız TIDL 11_00_06_00 çıktısını açıyor; 11_00_08_00 ile derlenmiş dosya yüklenmez.

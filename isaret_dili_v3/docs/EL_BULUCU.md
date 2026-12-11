@@ -94,7 +94,7 @@ varsayılan iskelet yolu. Yapılacak: PReLU'yu Relu + Mul (eğim) + Add ile yeni
 `sudo python3 kart/kart_tani.py <videolar> --el-bulucu avuc` ile el bulma oranı ve `kare_basina_avuc_ms`,
 `--el-bulucu iskelet` ile karşılaştırma. Taklit betikleri PC'de, git dışında (~/isaret_v3_calisma/betikler/).
 
-### Denemeler: takılmaya karşı derlemeler (11 Aralık 2026, kartta denenecek)
+### Denemeler: takılmaya karşı derlemeler (11 Aralık 2026)
 
 Kart TIDL 11_00_06_00'a kilitli. TI'ın bu sürümde açık bilinen hataları: TIDL-8902/4271 (asimetrik ya da standart
 dışı dolgulu Conv yalnız kartta takılır; 11_02_20'de düzeldi), TIDL-2990 (PReLU eğimi yanlış okunur, "Random bias";
@@ -130,6 +130,28 @@ kutu kenarının yarısı içinde en yakın eşleşme):
   adı TIDL'in birleştirdiği katmanlarda yok (bugünkü derlemede de var).
 - Kart tarafı: `--el-bulucu avuc` için model `onnx/avuc_c.onnx`, derleme `artifacts_16/avuc_c16` (ya da `avuc_c`)
   olarak verilmeli; `cekirdek/tanima.py` ve `kart/` kart tarafında bağlanacak.
+
+### Kartta sonuç (11 Aralık 2026)
+
+`sudo python3 deneyler/avuc_kart_dene.py <video> --artifacts artifacts_16/<derleme> --onnx onnx/avuc_c.onnx --kare 20`,
+5 AUTSL test klibi (anne, içmek, selam, tamam, işaret yok; 4 ayrı imzacı), float'ın 183 avucuna göre:
+
+| Derleme | Kartta | Süre (C7x_2, kopyalama dahil) | Kartın bulduğu avuç | IoU > 0,5 | Logit farkı (skor > 0,1 çapalar) |
+|---|---|:---:|:---:|:---:|:---:|
+| `avuc_c16` | açılıyor, ilk çağrı dönüyor | 54 ms | 21 | 3 | 5–10 |
+| `avuc_c` | açılıyor, ilk çağrı dönüyor | 27 ms | 3 | 1 | 7–10 |
+| `avuc_a` | açılmıyor (`TIVX_CMD_NODE_CREATE failed`, çok alt grafik) | – | – | – | – |
+
+- **Takılma çözüldü** (asimetrik dolgu ve PReLU yeniden yazımıyla), ama **kart taklitten farklı hesaplıyor**:
+  taklitte 30/31 bulan `avuc_c16` kartta neredeyse hiç bulmuyor. Kartın optimize C7x çekirdeklerinden biri bu
+  modelde yanlış (şüpheli: 7×7 adım-2 depthwise). İskelet ve el modelleri kartta taklitle aynı; kurulum doğru.
+- Süre simülatörün tahmininden çok uzun (8 bit: 17,4 ms tahmin, 27 ms ölçüm). İskelet (~45 ms) ile aynı çekirdekte
+  her karede çalışırsa ~14 FPS: düzelirse yalnız el kaybolunca ve bilek kadrajdayken çalıştırılacak.
+- Katman izi (`debug_level 3`) kartta C7x_2'yi kilitledi; bütün kablolar çıkarılınca düzeldi (SORUNLAR.md).
+- **Sıradaki:** WSL `avuc_c.onnx`'i ara noktalarda keser (`onnx/avuc_kes/NN_ad.onnx`: ön işleme, ilk evrişim, her
+  dw, son özellik, tam), 16 bit derler (`artifacts_16/avuc_kes/NN_ad/`), taklitte doğrular. Kartta
+  `sudo python3 deneyler/ara_karsilastir.py <video>` her kesiti float ile karşılaştırır (göreli fark, korelasyon);
+  ilk bozulan kesit hatalı katmanı gösterir, o katman başka biçimde yazılır.
 
 ## Yeniden üretme
 
