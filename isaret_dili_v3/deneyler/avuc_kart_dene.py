@@ -47,20 +47,32 @@ def main():
     ap.add_argument("--onnx", default="onnx/avuc.onnx", help="derlemenin ONNX'i (float karşılaştırma da bununla)")
     ap.add_argument("--kare", type=int, default=10, help="videodan eşit aralıklı kaç kare")
     ap.add_argument("--float-yok", action="store_true", help="float karşılaştırmayı atla (yalnız açılış ve süre)")
+    ap.add_argument("--iz", metavar="KLASOR", help="UYARI: Edge AI 11.0 kartında C7x_2 bu kipte takıldı (11 Aralık; fişten çekmek gerekti), kullanmayın. Katman izi: yalnız ilk seçilen kareyi debug_level 3 ile çalıştırır; "
+                    "girişi (giris.npz) ve TIDL'in katman çıktılarını (/tmp/tidl_trace*) KLASOR'e kopyalar. PC'deki "
+                    "emülasyonla aynı karede katman katman karşılaştırıp ilk ayrışan katmanı bulmak için")
     a = ap.parse_args()
+    if a.iz:
+        a.kare, a.float_yok = 1, True
 
     kareler, _ = ortak.yuv_kareleri(a.video)
     if not kareler:
         raise SystemExit(f"{a.video}: kare okunamadı")
     sec = np.linspace(0, len(kareler) - 1, min(a.kare, len(kareler))).round().astype(int)
+    if a.iz:   # en çok el içeren kare yerine videonun ortası: işaret çoğunlukla orada
+        sec = np.array([len(kareler) // 2])
     girdiler = [ortak.poz_girisi(kareler[i])[:2] for i in sec]
+    if a.iz:
+        import glob
+        import shutil
+        for f in glob.glob("/tmp/tidl_trace*"):
+            os.remove(f)
 
     ref = None if a.float_yok else oturum(a.onnx, None)
     print(f"Derleme: {a.artifacts}  (net başlığı: ", end="")
     with open(os.path.join(a.artifacts, "subgraph_0_tidl_net.bin"), "rb") as f:
         print(f.read(4).hex(" "), "; 29 04 25 20 olmalı)", flush=True)
     t = time.perf_counter()
-    s = oturum(a.onnx, a.artifacts, cekirdek=2)
+    s = oturum(a.onnx, a.artifacts, cekirdek=2, debug_level=3 if a.iz else 0)
     print(f"Açıldı: {time.perf_counter() - t:.1f} s. İlk çağrı...", flush=True)
 
     bekci = threading.Timer(60, lambda: print(
@@ -84,11 +96,12 @@ def main():
                 continue
             r = sirala(ref.run(None, {"y": Y, "uv": UV}))
             rk, rs = avuc_ham(r)
-            fark = float(np.abs(skor - rs).max())
+            ilgili = rs > -2.2                    # float'ta skoru 0,1'in üstündeki çapalar (logit); gerisi önemsiz
+            fark = float(np.abs(skor - rs)[ilgili].max()) if ilgili.any() else 0.0
             tr = eb.coz(rk, rs)
             eslesme = [max((iou(x[1], y[1]) for y in tc), default=0.0) for x in tr]
             satirlar.append(f"  kare {sec[j]:4d}: float {len(tr)} avuç, kart {len(tc)} avuç; float avuçlarının karttaki "
-                            f"en iyi IoU'su {', '.join(f'{v:.2f}' for v in eslesme) or '-'}; skor logit farkı en çok {fark:.2f}")
+                            f"en iyi IoU'su {', '.join(f'{v:.2f}' for v in eslesme) or '-'}; skor > 0,1 olan çapalarda logit farkı en çok {fark:.2f}")
     except KeyboardInterrupt:
         print("\nDurduruldu.")
     finally:
@@ -98,6 +111,13 @@ def main():
         print(f"Süre (ilk çağrı hariç): ortalama {np.mean(sureler[1:]):.1f} ms, en çok {np.max(sureler[1:]):.1f} ms "
               f"({len(sureler) - 1} kare, C7x_2, kopyalama dahil)")
     del s
+    if a.iz:
+        os.makedirs(a.iz, exist_ok=True)
+        np.savez(os.path.join(a.iz, "giris.npz"), y=girdiler[0][0], uv=girdiler[0][1], kare=sec[0])
+        izler = glob.glob("/tmp/tidl_trace*")
+        for f in izler:
+            shutil.move(f, a.iz)
+        print(f"Katman izi: {len(izler)} dosya + giris.npz -> {a.iz} (kare {sec[0]})")
 
 
 if __name__ == "__main__":

@@ -51,13 +51,13 @@ def kart_guvenini_cevir(tespitler):
     return t
 
 
-def oturum(model, artifacts=None, cekirdek=1):
+def oturum(model, artifacts=None, cekirdek=1, debug_level=0):
     """artifacts=None: CPU'da float. Aksi halde TIDL: kartta C7x (cekirdek 1 ya da 2), PC'de emülasyon."""
     if artifacts is None:
         so = ort.SessionOptions()
         so.intra_op_num_threads = 4
         return ort.InferenceSession(model, so, providers=["CPUExecutionProvider"])
-    ayar = {"artifacts_folder": os.path.abspath(artifacts), "debug_level": 0}
+    ayar = {"artifacts_folder": os.path.abspath(artifacts), "debug_level": debug_level}
     if KARTTA:
         ayar["core_number"] = cekirdek
     else:
