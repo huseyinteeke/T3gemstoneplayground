@@ -3,7 +3,7 @@ __pycache__/
 *.pkl.parca*
 cikti/
 sonuc*.json
-artifacts_16/*/tempDir/
+artifacts_16/**/tempDir/
 # AUTSL'den kareler ve özellikler: lisans gereği paylaşılmaz
 kalibrasyon/
 ozellik/
