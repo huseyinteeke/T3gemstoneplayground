@@ -21,7 +21,10 @@ try:
 except ImportError:  # yarışma paketi: src/ düz, gerekmez
     pass
 import argparse
+import csv
+import json
 import os
+import queue
 import threading
 import time
 from collections import deque
@@ -39,6 +42,7 @@ MODEL_ARTIFACTS = KOK / "artifacts_16" if (KOK / "artifacts_16").is_dir() else K
 import ortak    # noqa: E402
 import tanima   # noqa: E402
 import kamera   # noqa: E402
+import ti_istatistik  # noqa: E402
 from ortak import KELIMELER, N, EL_OZ  # noqa: E402
 
 CUBUK = 5          # ekranda olasılığı gösterilen kelime sayısı (en olasılar)
@@ -52,6 +56,45 @@ EL_AD = ("sol", "sag")                             # kişinin kendi solu/sağı 
 EL_RENK = ((255, 80, 255), (255, 200, 0))          # BGR: sol macenta, sağ camgöbeği
 SAKLA = 4 * N                                      # bellekte tutulan kare sayısı
 
+# Tarayıcı sayfası: solda görüntü (MJPEG), sağda kartın istatistikleri (/istatistik, saniyede bir).
+# İstatistikler TI'ın perf_stats işlevlerinden gelir (kart/ti_istatistik.cpp); çizim tarayıcıda yapılır, A53'e yük değil.
+SAYFA = """<!doctype html><meta charset=utf-8><title>Isaret dili</title>
+<style>
+body{margin:0;background:#111;color:#ddd;font:13px system-ui,sans-serif;display:flex;height:100vh}
+#g{flex:1;min-width:0;display:flex;align-items:center;justify-content:center}
+#g img{max-width:100%;max-height:100vh;object-fit:contain}
+#p{width:250px;padding:10px 12px;overflow:auto;background:#1a1a1a;border-left:1px solid #333}
+h3{margin:12px 0 4px;font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.05em}
+.s{display:flex;align-items:center;gap:6px;margin:3px 0}.s b{width:70px;font-weight:500;white-space:nowrap}
+.c{flex:1;height:8px;background:#333;border-radius:4px;overflow:hidden}.c i{display:block;height:100%;background:#4a9eff}
+.s span{width:62px;text-align:right;font-variant-numeric:tabular-nums}
+#k{font-size:11px;color:#777;margin-top:12px}
+@media(max-width:800px){body{flex-direction:column;height:auto}#p{width:auto;border:0}}
+</style>
+<div id=g><img src='/akis'></div><div id=p>Bekleniyor...</div>
+<script>
+const ADI={mpu1_0:"A53 (top.)",mcu2_0:"R5F (VPAC)",c7x_1:"C7x_1 el",c7x_2:"C7x_2 iskelet"};
+function s(ad,deger,en,birim,yuzde){let o=en?Math.min(100,100*deger/en):0;
+ return `<div class=s><b>${ad}</b><div class=c><i style="width:${o}%;background:${o>85?'#e5534b':o>60?'#d29922':'#4a9eff'}"></i></div><span>${deger.toFixed(yuzde?0:1)}${birim}</span></div>`}
+async function yenile(){try{const d=await (await fetch('/istatistik')).json();let h='';const u=d.uygulama||{};
+ h+='<h3>Uygulama</h3>';
+ if(u.fps!=null)h+=s('İşlenen',u.fps,u.hedef_fps||15,' FPS');
+ if(u.kamera_fps)h+=s('Kamera',u.kamera_fps,40,' FPS');
+ if(u.kare_ms!=null)h+=s('Kare',u.kare_ms,1000/(u.hedef_fps||15),' ms');
+ if(u.iskelet_ms!=null)h+=s('İskelet',u.iskelet_ms,1000/(u.hedef_fps||15),' ms');
+ if(u.el_ms!=null)h+=s('El',u.el_ms,1000/(u.hedef_fps||15),' ms');
+ const t=d.ti||{};
+ if(t.cpu){h+='<h3>Çekirdek yükü (TI)</h3>';for(const[k,v]of Object.entries(t.cpu))h+=s(ADI[k]||k,v,100,'%',1)}
+ if(t.hwa&&Object.keys(t.hwa).length){h+='<h3>Donanım hızlandırıcı</h3>';for(const[k,v]of Object.entries(t.hwa))h+=s(k.replace('VPAC1_',''),v,100,'%',1)}
+ if(t.a53&&Object.keys(t.a53).length){h+='<h3>A53 çekirdekleri</h3>';for(const[k,v]of Object.entries(t.a53))h+=s(k,v,100,'%',1)}
+ if(t.ddr&&t.ddr.toplam){h+='<h3>DDR (MB/s)</h3>';h+=s('Okuma',t.ddr.okuma,t.ddr.toplam,'',1);h+=s('Yazma',t.ddr.yazma,t.ddr.toplam,'',1);
+  h+=`<div id=k>tepe ${t.ddr.tepe_okuma} / ${t.ddr.tepe_yazma}, kapasite ${t.ddr.toplam} MB/s</div>`}
+ if(t.sicaklik){h+='<h3>Sıcaklık</h3>';for(const[k,v]of Object.entries(t.sicaklik))h+=s(k.replace('thermal_zone','bölge '),v,105,' °C')}
+ h+=`<div id=k>kaynak: ${t.kaynak==='ti'?'TI perf_stats':'yalnız Linux (root değil ya da derlenemedi)'}</div>`;
+ document.getElementById('p').innerHTML=h}catch(e){document.getElementById('p').textContent='Bağlantı yok'}}
+yenile();setInterval(yenile,1000);
+</script>"""
+
 
 # ------------------------------------------------------------------------------------------------
 # Tarayıcı görüntüsü (MJPEG)
@@ -63,16 +106,27 @@ class Yayin:
         self.kosul = threading.Condition()
         self.izleyici = 0               # /akis'e bağlı tarayıcı sayısı: kimse izlemiyorsa çizim/JPEG yapılmaz
         self.sonuc_sayac = 0
+        self.istatistik_fn = None       # /istatistik: sayfanın yan panelindeki sayılar (saniyede bir istenir)
         yayin = self
 
         class Isleyici(BaseHTTPRequestHandler):
             def do_GET(s):
                 if s.path == "/":
-                    veri = (b"<!doctype html><meta charset=utf-8><title>Isaret dili</title>"
-                            b"<body style='margin:0;background:#111'><img src='/akis' "
-                            b"style='width:100%;max-height:100vh;object-fit:contain'>")
+                    veri = SAYFA.encode()
                     s.send_response(200)
-                    s.send_header("Content-Type", "text/html")
+                    s.send_header("Content-Type", "text/html; charset=utf-8")
+                    s.send_header("Content-Length", str(len(veri)))
+                    s.end_headers()
+                    s.wfile.write(veri)
+                    return
+                if s.path == "/istatistik":
+                    try:
+                        veri = json.dumps(yayin.istatistik_fn() if yayin.istatistik_fn else {}).encode()
+                    except Exception as e:  # noqa: BLE001  sayfa yenilemesi tanımayı asla durdurmasın
+                        veri = json.dumps({"hata": str(e)}).encode()
+                    s.send_response(200)
+                    s.send_header("Content-Type", "application/json")
+                    s.send_header("Cache-Control", "no-store")
                     s.send_header("Content-Length", str(len(veri)))
                     s.end_headers()
                     s.wfile.write(veri)
@@ -170,6 +224,53 @@ class Yayin:
                 with self.kosul:
                     self.jpeg, self.sayac = j.tobytes(), self.sayac + 1
                     self.kosul.notify_all()
+
+
+class KayitYazici:
+    """--video-kaydet: tanımaya giren her karenin görüntüsünü (çizimsiz) canli_kayit/<zaman>/goruntu.avi'ye (MJPEG,
+    işlenen FPS'te) ve her karenin tahminini tahmin.csv'ye yazar. Yazma ayrı iş parçacığında; kuyruk dolarsa kare
+    atlanır (sayılır) ki tanıma yavaşlamasın. Veri yerelde kalır (canli_kayit/ git'e girmez; yüz içerir, paylaşma)."""
+
+    def __init__(self, klasor, fps):
+        self.klasor, self.fps = klasor, fps
+        os.makedirs(klasor, exist_ok=True)
+        os.chmod(klasor, 0o777)                      # sudo ile çalışsa da kullanıcı dosyaları okuyup silebilsin
+        self.kuyruk, self.dusen, self.yazilan = queue.Queue(maxsize=90), 0, 0
+        self.is_ = threading.Thread(target=self._calis, daemon=True)
+        self.is_.start()
+
+    def yaz(self, rgb, kare, karar, p, el_orani):
+        try:
+            self.kuyruk.put_nowait((rgb.copy(), kare, time.time(), karar, p, el_orani))
+        except queue.Full:
+            self.dusen += 1
+
+    def _calis(self):
+        yazici, f, w = None, open(self.klasor / "tahmin.csv", "w", newline="", encoding="utf-8"), None
+        w = csv.writer(f)
+        w.writerow(["kare", "unix_zaman", "karar", "en_olasi", "olasilik", "el_orani"])
+        while True:
+            oge = self.kuyruk.get()
+            if oge is None:
+                break
+            rgb, kare, t, karar, p, el_orani = oge
+            if yazici is None:
+                yazici = cv2.VideoWriter(str(self.klasor / "goruntu.avi"), cv2.VideoWriter_fourcc(*"MJPG"),
+                                         self.fps, (rgb.shape[1], rgb.shape[0]))
+            yazici.write(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+            en = "" if p is None else KELIMELER[int(np.argmax(p))]
+            w.writerow([kare, f"{t:.3f}", karar or "", en, "" if p is None else f"{float(np.max(p)):.3f}",
+                        f"{el_orani:.2f}"])
+            self.yazilan += 1
+            if self.yazilan % 30 == 0:
+                f.flush()
+        if yazici:
+            yazici.release()
+        f.close()
+
+    def kapat(self):
+        self.kuyruk.put(None)
+        self.is_.join(timeout=30)
 
 
 def ciz(rgb, noktalar, karar, p, el_orani, fps, ms, eller=None):
@@ -290,6 +391,11 @@ def main():
                     help="DENEY: her K işlenen karede bir, iskelet modelinin girişini ve C7x çıktısını canli_kayit/ "
                          "klasörüne yaz (deneyler/poz_karsilastir.py: float modelle karşılaştırma). Yüz içerir, repoya konmaz")
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--video-kaydet", action="store_true",
+                    help="tanımaya giren kareleri (çizimsiz) canli_kayit/<zaman>/goruntu.avi'ye, tahminleri tahmin.csv'ye "
+                         "yaz (veri seti için; yerelde kalır, yüz içerir, paylaşma)")
+    ap.add_argument("--istatistiksiz", action="store_true",
+                    help="sayfadaki TI istatistik panelini kapat (yardımcı süreç A53'ün tek çekirdeğinin ~%%0,2'si)")
     ap.add_argument("--sure", type=float, default=0, help="saniye; 0 = Ctrl+C'ye kadar")
     a = ap.parse_args()
     if a.bilek_esik is not None:
@@ -325,6 +431,24 @@ def main():
     yayin = Yayin(adres, a.port)
     yayin.senkron = a.senkron
     yayin.baslat(kaynak, lambda rgb: dondur((rgb[..., 0],), rgb, a.dondur, a.ayna)[1])
+    ti = None if a.istatistiksiz else ti_istatistik.TiIstatistik()
+    kayitci = None
+    if a.video_kaydet:
+        kayitci = KayitYazici(KOK / "canli_kayit" / time.strftime("%Y%m%d_%H%M%S"), ortak.HEDEF_FPS)
+        print(f"KAYIT: {kayitci.klasor} (goruntu.avi + tahmin.csv)", flush=True)
+
+    def istatistik():
+        # tarayıcı isteyince (saniyede bir) HTTP iş parçacığında hesaplanır; tanıma döngüsüne dokunmaz
+        _, _, _, _, fps_, ms_, _ = yayin.sonuc
+        u = {"fps": fps_, "kare_ms": ms_, "hedef_fps": ortak.HEDEF_FPS,
+             "kamera_fps": getattr(kaynak, "olculen_fps", 0) or None}
+        sr = tanici.sureler[-30:]                 # son ~2 s
+        if sr:
+            s_ = np.array(sr)
+            u["iskelet_ms"], u["el_ms"] = float(s_[:, 0].mean()), float(s_[:, 1].mean())
+        return {"uygulama": u, "ti": ti.son() if ti else {}}
+
+    yayin.istatistik_fn = istatistik
     print(f"Kaynak: {kaynak.ad}; ölçekleme: {'kamera hattında (VPAC MSC)' if poz_hazir else 'A53 (cv2)'}; "
           f"görüntü: http://{adres}:{a.port}", flush=True)
     if adres == "127.0.0.1":
@@ -422,6 +546,10 @@ def main():
                     karar = None
             pr("döngü: zaman modeli + karar", t2)
             kare_ms.append((time.perf_counter() - t1) * 1000)
+            if kayitci:
+                if rgb is None:
+                    rgb = kaynak.rgb_cevir(yuv)
+                kayitci.yaz(rgb, islenen, karar, p, el_orani)
             islenen += 1
 
             if karar != onceki_karar:
@@ -446,6 +574,9 @@ def main():
                       flush=True)
                 if getattr(kaynak, "kazanc_kodu", None):
                     print(f"  [kamera] {kaynak.kazanc_kodu[0]} -> IMX500 kazanç kodu {kaynak.kazanc_kodu[1]}", flush=True)
+                if tanici.el_bulucu == "iskelet_takip_avuc" and tanici.avuc_sayac[1]:
+                    c_, t_ = tanici.avuc_sayac
+                    print(f"  [avuç] yalnız kayıpta: {c_}/{t_} karede çalıştı (%{100 * c_ / t_:.0f})", flush=True)
                 if tanici.el_bulucu == "avuc":
                     import el_bulucu as eb
                     print(f"  [avuç] son karede eşiği geçen aday {eb.TANI['aday']}, en yüksek skor {eb.TANI['en_yuksek']:.3f} "
@@ -461,6 +592,11 @@ def main():
         pass
     finally:
         kaynak.kapat()
+        if ti:
+            ti.kapat()
+        if kayitci:
+            kayitci.kapat()
+            print(f"KAYIT bitti: {kayitci.yazilan} kare yazıldı, {kayitci.dusen} kare atlandı ({kayitci.klasor})", flush=True)
         yayin.sunucu.shutdown()
         print(f"{islenen} kare işlendi", flush=True)
 

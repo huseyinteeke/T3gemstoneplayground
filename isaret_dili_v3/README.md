@@ -12,7 +12,7 @@ doktor, telefon, icmek, yemek, nasil, nerede ve isaret_yok ("hastane" 9 Aralık 
 |---|---|
 | Zaman modeli | S6b (3 tohumun topluluğu). AUTSL ayrılmış test, PC float: genel **0,953** ([docs/ZAMAN_MODELI.md](docs/ZAMAN_MODELI.md)) |
 | Kartta canlı kamera | **14,0–14,8 işlenen FPS** (hedef 15), kare 56–70 ms ([docs/KART.md](docs/KART.md)) |
-| El kırpması kartta | iskelet + takip (`--el-bulucu iskelet_takip`, kart betiklerinde varsayılan): önce önceki karenin el noktaları, el kaybolunca iskelet |
+| El kırpması kartta | iskelet + takip (`--el-bulucu iskelet_takip`, kart betiklerinde varsayılan): önce önceki karenin el noktaları, el kaybolunca iskelet; `iskelet_takip_avuc`: kayıpta avuç bulucu da (denemede, canlı 14,4 FPS) |
 | Açık | 8 bit avuç bulucu kartta ilk karede takılıyor (yeniden derlenecek); zaman modeli avuç + takip yoluyla eğitildi; AUTSL testinde kart gibi kesilmiş kadrajda (PC): avuç + takip 0,953, iskelet + takip (kartın yolu) 0,939, yalnız iskelet 0,904. Teslim test seti hazır değil. Ayrıntı: [docs/SORUNLAR.md](docs/SORUNLAR.md) |
 
 ## Hızlı başlangıç (kartta)
@@ -89,7 +89,7 @@ zaman modeli ~2 ms. Kısa pozlamada (10 ms) loş odada görüntü karanlık kal�
 
 | Klasör | İçerik |
 |---|---|
-| [`kart/`](kart/) | Kartta çalışanlar: `canli_tani.py` (IMX500 ile canlı), `kart_tani.py` (videolar, `sonuc.json`), `canli.py` (ağdan gelen görüntüyle canlı), `kamera.py` (kamera hattı), `hiz_olc.py`, `olcum.py`, `perf_stats_derle.sh` |
+| [`kart/`](kart/) | Kartta çalışanlar: `canli_tani.py` (IMX500 ile canlı), `kart_tani.py` (videolar, `sonuc.json`), `canli.py` (ağdan gelen görüntüyle canlı), `kamera.py` (kamera hattı), `hiz_olc.py`, `olcum.py`, `ti_istatistik.py/.cpp` (sayfadaki istatistik paneli), `perf_stats_derle.sh` |
 | [`cekirdek/`](cekirdek/) | Her yerde kullanılan kod: `ortak.py` (ayarlar, ön işleme, özellikler), `tanima.py` (üç modeli çalıştıran tanıyıcı; PC, kart taklidi ve kart aynı kod), `el_bulucu.py` (avuç bulucunun çözümü, takip) |
 | [`egitim/`](egitim/) | Veri (`autsl_indir.py`, `v2_veri_bagla.py`), özellik çıkarma, `egit.py`, `karsilastir.py`, `disari_aktar.py`, `test_et.py` (PC'de video testi), `test_listesi.csv` |
 | [`derleme/`](derleme/) | Modelleri hazırlama (`poz_hazirla.py`, `el_hazirla.py`, `avuc_hazirla.py`), kalibrasyon, TIDL derleme (`derle.py`), kart taklidi (`emule_et.py`, `onbellek_doldur.py`), `ti_kurulum.sh` |

@@ -25,6 +25,7 @@ from ortak import KELIMELER
 KAYNAK = Path(__file__).resolve().parents[1]      # proje kökü (isaret_dili_v3/)
 # Pakette src/ ve training/ düzdür (dosyalar birbirini düz adla içe aktarır; yollar.py yoksa gerekmez).
 SRC = ["kart/kart_tani.py", "kart/canli_tani.py", "kart/kamera.py", "kart/hiz_olc.py", "kart/olcum.py",
+       "kart/ti_istatistik.py", "kart/ti_istatistik.cpp",
        "cekirdek/ortak.py", "cekirdek/tanima.py", "cekirdek/el_bulucu.py", "derleme/avuc_hazirla.py"]
 TRAINING = ["cekirdek/ortak.py", "cekirdek/tanima.py", "cekirdek/el_bulucu.py",
             "egitim/autsl_indir.py", "egitim/v2_veri_bagla.py", "egitim/ozellik_cikar.py", "egitim/karsilastir.py",

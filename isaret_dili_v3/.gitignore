@@ -16,3 +16,5 @@ onnx/ti/
 dcc/
 vpac_kontrol.npz
 canli_kayit/
+# kart/ti_istatistik.cpp derlemesi (ilk çalışmada kendisi derlenir)
+kart/ti_istatistik

@@ -34,7 +34,9 @@ FPS'i, kare süresi (iskelet, el, elin A53 payı) ve kameranın pozlama/kazanç 
 
 | Seçenek | Varsayılan | Açıklama |
 |---|---|---|
-| `--el-bulucu` | iskelet_takip | El kırpması önce önceki karenin el noktalarından (takip), el kaybolunca iskeletten; C7x'e iş eklemez. `iskelet`: yalnız iskelet. `avuc`: avuç bulucu + takip (zaman modeli bununla eğitildi; kartta takılıyor, [SORUNLAR.md](SORUNLAR.md)) |
+| `--el-bulucu` | iskelet_takip | El kırpması önce önceki karenin el noktalarından (takip), el kaybolunca iskeletten; C7x'e iş eklemez. `iskelet`: yalnız iskelet. `iskelet_takip_avuc`: aynısı, ama takibi kaybolmuş elin bileği görünüyorsa avuç bulucu (`avuc_d`, 16 bit, ~48 ms) o karede çalışır (canlıda karelerin ~%6'sı; 14,4 FPS). `avuc`: avuç bulucu + takip (zaman modeli bununla eğitildi; kartta her karede çalışırsa ~10 FPS, [SORUNLAR.md](SORUNLAR.md)) |
+| `--video-kaydet` | kapalı | Tanımaya giren kareleri (çizimsiz) `canli_kayit/<tarih_saat>/goruntu.avi`'ye (MJPEG, 15 FPS), her karenin tahminini `tahmin.csv`'ye yazar (ayrı iş parçacığı; veri yerelde kalır, yüz içerir, git'e girmez) |
+| `--istatistiksiz` | kapalı | Sayfadaki TI istatistik panelini kapatır |
 | `--poz-ust` | 2615 | Yazılım pozlamasının üst sınırı (satır; ~12,6 µs/satır, 2615 ≈ 33 ms). Aydınlık ortamda 800 (≈10 ms) daha keskin |
 | `--renk` | rgb | `rgb`: RGB'de gri dünya beyaz dengesi (daha doğru). `uv`: ISP çıktısı doğrudan, U/V kaydırması (~0,7 FPS hızlı) |
 | `--oto-poz` | yazilim | `2a`: TI'ın 2A'sı + kazanç çevirici (eski yol, titreyebilir) |
@@ -97,6 +99,7 @@ zaman modeli 2,3 ms, iskelet + iki el aynı anda 52,0 ms (en çok ~19 FPS).
 | `python3 kart/olcum.py --surec canli_tani` | A53 çekirdek yükü, sürecin CPU ve belleği, sıcaklık; `--csv` | hayır |
 | `sh kart/perf_stats_derle.sh`, sonra `sudo ~/araclar/perf_stats/bin/perf_stats` | TI perf_stats: C7x, VPAC, DDR yükü | çalıştırmak için evet |
 | `canli_tani.py --profil` | Canlı döngünün adım adım süreleri | evet |
+| `canli_tani.py` tarayıcı sayfasının sağ paneli | Canlı izlerken saniyede bir: işlenen/kamera FPS, kare/iskelet/el ms; TI perf_stats işlevlerinden C7x_1, C7x_2, A53, R5F yükü, VPAC yükü, DDR okuma/yazma MB/s, sıcaklık (`kart/ti_istatistik.cpp`, ilk çalışmada kendisi derlenir; A53'ün tek çekirdeğinin ~%0,2'si). Kapatmak: `--istatistiksiz` | evet (root değilse yalnız A53 ve sıcaklık) |
 
 ## Dosya testi: `kart/kart_tani.py`
 
