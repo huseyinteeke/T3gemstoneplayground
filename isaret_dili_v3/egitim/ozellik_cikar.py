@@ -15,11 +15,14 @@
 #          "avuct" = kartın yolu: önce takip (önceki karenin el noktalarından kırpma), el kaybolunca avuç bulucu, o da
 #                    yoksa ve dirsek görünüyorsa iskeletten kutu (el_bulucu.el_kutulari_dedektor, el_bulucu_olc.py'de
 #                    "takip+avuc+isk": dirsekler kadraj dışındayken de, içindeyken de en çok eli bulan birleşim)
-#       el_<tür>_kutu [T, 2, 4]: "avuc"/"avuct" türlerinin kırpması (el yoksa NaN); avuc_sayi [T]: avuç tespiti sayısı
+#          "iskt" = avuç bulucusuz: önce takip, el kaybolunca iskelet kutusu (el_bulucu.el_kutulari_iskelet_takip);
+#                   varsayılan türlerde yok, yalnız --turler ile
+#       el_<tür>_kutu [T, 2, 4]: "avuc"/"avuct"/"iskt" türlerinin kırpması (el yoksa NaN); avuc_sayi [T]: avuç tespiti sayısı
 #     "işaret yok" kliplerinde "a53" ve "yok" hesaplanmaz (karşılaştırmalar 20 kelimenin klipleriyle yapılır)
 #   --turler q90,avuc,avuct: yalnız bu türler (varsayılan hepsi)
 #   --kirp: kartın yakın kamerası gibi kesilmiş kadraj (kart_kadraji; klibe özgü yakınlık 0,60-0,85), kadraj [4] kaydedilir
 #   --gpu: iskelet ve avuç modelleri CUDA'da (onnxruntime-gpu; TF32 kapalı: CPU ile fark < 0,001 px), ~6 kat hızlı
+#   --el-gpu: (--gpu ile) el modeli de CUDA'da (varsayılan: el modeli CPU'da)
 # Kartla aynı: iskelet girişi uzun kenarı 512'ye ölçeklenmiş görüntü (AUTSL'de ölçekleme yok), 640x640 tuvalde.
 # El kırpması iskelet girişinden alınır; model içi kırpmanın numpy karşılığı (ortak.el_kirp_model_ici) kullanılır
 # (C7x'teki kırpmayla aynı; kart taklidinde fark < 0,02 gri seviye).
@@ -47,6 +50,7 @@ from ortak import NOKTA
 ESIK = 0.3                  # kişi skoru eşiği
 TURLER = ("q90", "a53", "yok", "avuc", "avuct")
 AVUC_TURLER = ("avuc", "avuct")
+EK_TURLER = ("iskt",)           # varsayılan türlerde yok; --turler ile seçilir
 
 
 def el_noktalari(el, Y, UV, kutu, tur):
@@ -73,8 +77,12 @@ def iskelet_ve_el(kareler, poz, el, turler=TURLER, avuc=None):
         d[f"el_{tur}_fark"] = np.zeros((T, 2), np.float32)
         if tur in AVUC_TURLER:
             d[f"el_{tur}_kutu"] = np.full((T, 2, 4), np.nan, np.float32)
-    eski_turler = [t for t in turler if t not in AVUC_TURLER]
+        if tur in EK_TURLER:
+            d[f"el_{tur}_kutu"] = np.full((T, 2, 4), np.nan, np.float32)
+    eski_turler = [t for t in turler if t not in AVUC_TURLER + EK_TURLER]
     avuc_turler = [t for t in turler if t in AVUC_TURLER]
+    iskt = "iskt" in turler
+    onceki_i = [None, None]                   # takip ("iskt")
     if avuc_turler:
         d["avuc_sayi"] = np.zeros(T, np.int16)
     onceki = [None, None]                     # takip ("avuct"): önceki karenin el noktaları (640 px)
@@ -104,6 +112,15 @@ def iskelet_ve_el(kareler, poz, el, turler=TURLER, avuc=None):
                     d[f"el_{tur}_noktalar"][t, e], d[f"el_{tur}_var"][t, e], d[f"el_{tur}_fark"][t, e] = n, v, fark
                     if tur == "avuct":
                         onceki[e] = ortak.el_noktalari_giriste(kutu, n) if v >= el_bulucu.TAKIP_ESIK else None
+        if iskt:
+            for e, kutu in enumerate(el_bulucu.el_kutulari_iskelet_takip(nok, onceki_i)):
+                if kutu is None:
+                    onceki_i[e] = None
+                    continue
+                d["el_iskt_kutu"][t, e] = kutu
+                n, v, fark = el_noktalari(el, Y[0, 0], UV[0], kutu, "q90")
+                d["el_iskt_noktalar"][t, e], d["el_iskt_var"][t, e], d["el_iskt_fark"][t, e] = n, v, fark
+                onceki_i[e] = ortak.el_noktalari_giriste(kutu, n) if v >= el_bulucu.TAKIP_ESIK else None
         if tespit is None or not eski_turler:
             continue
         for e, kutu in enumerate(ortak.el_kutulari(d["k640"][t])):
@@ -143,7 +160,7 @@ def main():
     secilen = TURLER
     if "--turler" in sys.argv:
         secilen = tuple(sys.argv[sys.argv.index("--turler") + 1].split(","))
-        assert set(secilen) <= set(TURLER), secilen
+        assert set(secilen) <= set(TURLER + EK_TURLER), secilen
     os.makedirs(cikti, exist_ok=True)
     so = ort.SessionOptions()
     so.intra_op_num_threads = 1          # süreç başına tek iş parçacığı: n süreç birlikte en hızlısı
@@ -153,7 +170,8 @@ def main():
         ort.preload_dlls()
         saglayici = [("CUDAExecutionProvider", {"use_tf32": 0}), "CPUExecutionProvider"]
     poz = ort.InferenceSession("onnx/poz.onnx", so, providers=saglayici)
-    el = ort.InferenceSession("onnx/el_kirpik.onnx", so, providers=["CPUExecutionProvider"])
+    el = ort.InferenceSession("onnx/el_kirpik.onnx", so,
+                              providers=saglayici if "--el-gpu" in sys.argv else ["CPUExecutionProvider"])
     avuc = ort.InferenceSession("onnx/avuc.onnx", so, providers=saglayici) \
         if set(secilen) & set(AVUC_TURLER) else None
     satirlar = list(csv.DictReader(open(os.path.join(veri, "secim.csv"), encoding="utf-8")))
