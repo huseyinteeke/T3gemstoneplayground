@@ -1,0 +1,12 @@
+11
+0 on_/Cast Cast outputAdjNodes 1 1 inputAdjNodes 0 y additionalOutput 0 diagInfo [PARSER] SUPPORTED: Layers type supported by TIDL --- layer type - Cast,  Node name - on_/Cast -- [tidl_onnxRtImport_core.cpp, 624]
+1 on_/MatMul MatMul outputAdjNodes 1 2 inputAdjNodes 1 0 additionalOutput 0 diagInfo [PARSER] SUPPORTED: Layers type supported by TIDL --- layer type - MatMul,  Node name - on_/MatMul -- [tidl_onnxRtImport_core.cpp, 624]
+2 on_/MatMul_1 MatMul outputAdjNodes 1 8 inputAdjNodes 1 1 additionalOutput 0 diagInfo [PARSER] SUPPORTED: Layers type supported by TIDL --- layer type - MatMul,  Node name - on_/MatMul_1 -- [tidl_onnxRtImport_core.cpp, 624]
+3 on_/Cast_1 Cast outputAdjNodes 1 4 inputAdjNodes 0 uv additionalOutput 0 diagInfo [PARSER] SUPPORTED: Layers type supported by TIDL --- layer type - Cast,  Node name - on_/Cast_1 -- [tidl_onnxRtImport_core.cpp, 624]
+4 on_/Transpose Transpose outputAdjNodes 1 5 inputAdjNodes 1 3 additionalOutput 0 diagInfo [PARSER] SUPPORTED: Layers type supported by TIDL --- layer type - Transpose,  Node name - on_/Transpose -- [tidl_onnxRtImport_core.cpp, 624]
+5 on_/MatMul_2 MatMul outputAdjNodes 1 6 inputAdjNodes 1 4 additionalOutput 0 diagInfo [PARSER] SUPPORTED: Layers type supported by TIDL --- layer type - MatMul,  Node name - on_/MatMul_2 -- [tidl_onnxRtImport_core.cpp, 624]
+6 on_/MatMul_3 MatMul outputAdjNodes 1 7 inputAdjNodes 1 5 additionalOutput 0 diagInfo [PARSER] SUPPORTED: Layers type supported by TIDL --- layer type - MatMul,  Node name - on_/MatMul_3 -- [tidl_onnxRtImport_core.cpp, 624]
+7 on_/Resize Resize outputAdjNodes 1 8 inputAdjNodes 1 6 additionalOutput 0 diagInfo [PARSER] SUPPORTED: Layers type supported by TIDL --- layer type - Resize,  Node name - on_/Resize -- [tidl_onnxRtImport_core.cpp, 624]
+8 on_/Concat Concat outputAdjNodes 1 9 inputAdjNodes 2 2 7 additionalOutput 0 diagInfo [PARSER] SUPPORTED: Layers type supported by TIDL --- layer type - Concat,  Node name - on_/Concat -- [tidl_onnxRtImport_core.cpp, 624]
+9 on_/renk/Conv Conv outputAdjNodes 1 10 inputAdjNodes 1 8 additionalOutput 0 diagInfo [PARSER] SUPPORTED: Layers type supported by TIDL --- layer type - Conv,  Node name - on_/renk/Conv -- [tidl_onnxRtImport_core.cpp, 624]
+10 on_/Clip Clip outputAdjNodes 0 rgb_on inputAdjNodes 1 9 additionalOutput 0 diagInfo [PARSER] SUPPORTED: Layers type supported by TIDL --- layer type - Clip,  Node name - on_/Clip -- [tidl_onnxRtImport_core.cpp, 624]

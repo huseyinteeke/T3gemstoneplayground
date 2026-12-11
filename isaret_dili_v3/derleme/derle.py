@@ -9,6 +9,8 @@
 #            python3 derleme/derle.py artifacts_16 8 avuc  -> avuç bulucu (el_bulucu.py; kalibrasyon_hazirla.py ... --avuc)
 #            python3 derleme/derle.py artifacts_16 8 avuc_a,avuc_c,avuc_c16  -> avuç bulucunun kartta takılmasına karşı
 #                                                          denemeler (avuc_hazirla.py --yeniden-yaz; aşağıda AVUC_DENEME)
+#            python3 derleme/derle.py artifacts_16 16 avuc_kes/01_on_isleme  -> avuç bulucunun kesitleri (avuc_kes.py;
+#                                                          kartta hatalı katmanı bulmak için), 16 bit
 #            İskelet modeli her durumda 8 bittir (TI'ın kendi ayarları: baş ve gövde ilk katmanı 16 bit).
 # Çıktı:     <klasör>/zaman, <klasör>/el, <klasör>/poz  -> karta bu klasörler gider
 #            El modeli karışık hassasiyet: python3 derleme/derle.py artifacts_16 8 el (kırpma ve çıkış katmanları 16 bit,
@@ -103,6 +105,8 @@ ISLER = [
 
 
 AVUC_DENEME = {"avuc_a": "avuc", "avuc_c": "avuc_c", "avuc_c16": "avuc_c"}     # derleme adı -> onnx/<ad>.onnx
+# avuc_kes/<ad>: avuc_kes.py'nin kesitleri (onnx/avuc_kes/<ad>.onnx), avucun kalibrasyon kareleriyle
+ISLER += [(s, BIT, {"advanced_options:calibration_iterations": 10}) for s in SECILEN if s.startswith("avuc_kes/")]
 
 
 def basarim(klasor):
@@ -129,7 +133,7 @@ def basarim(klasor):
 
 for ad, bit, ek in [i for i in ISLER if i[0] in SECILEN]:
     model = f"onnx/{AVUC_DENEME.get(ad, ad)}.onnx"
-    ornekler = sorted(glob.glob(f"kalibrasyon/{'avuc' if ad in AVUC_DENEME else ad}/*.npz"))
+    ornekler = sorted(glob.glob(f"kalibrasyon/{'avuc' if ad in AVUC_DENEME or ad.startswith('avuc_kes/') else ad}/*.npz"))
     ornekler = ornekler[:12] if ad == "poz" else ornekler     # TI'ın ayarı: iskelet modeli için 12 kare
     if not ornekler:
         raise SystemExit(f"kalibrasyon/{ad} boş: önce kalibrasyon_hazirla.py çalıştır")
