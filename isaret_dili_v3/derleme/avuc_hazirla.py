@@ -10,6 +10,14 @@
 #   (alan ortalaması; Y = A · Y · Aᵀ), NV12 -> RGB (BT.601), 0..1 ölçeği ilk evrişime katılır.
 #   Çıkışlar (NCHW, ham): skor8 [1,2,24,24], kutu8 [1,36,24,24], skor16 [1,6,12,12], kutu16 [1,108,12,12];
 #   A53'te avuc_ham() ile [2016, 18] ve [2016]'ya çevrilip el_bulucu.coz() ile çözülür.
+#   4) python derleme/avuc_hazirla.py --yeniden-yaz   (onnx/avuc.onnx -> onnx/avuc_c.onnx; kartta takılmaya karşı)
+#      Kart TIDL 11_00_06_00'a kilitli; TI'ın bilinen hataları: TIDL-8902/4271 (asimetrik dolgulu Conv yalnız kartta
+#      takılır; 11_02_20'de düzeldi), TIDL-2990 (PReLU eğimi yanlış okunur, "Random bias"; 11_01_05'te düzeldi).
+#      Matematiksel olarak eşdeğer yeniden yazım:
+#        - asimetrik dolgulu 5x5 adım 2 Conv (pads [1,1,2,2]) -> 7x7 çekirdek (başa 2 sıfır satır/sütun), simetrik
+#          dolgu 3: pencere ve çıkış boyu aynı (adım 2'de simetrik dolgu + dilimleme ızgarayı kaydırırdı)
+#        - PRelu(x, a) -> Add(Mul(Relu(x), 1-a), Mul(x, a)), a sabit [1,C,1,1] (Sub yok: TIDL iki değişken
+#          girişli Sub'ı desteklemiyor)
 import sys as _sys  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
 _sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
@@ -124,7 +132,75 @@ def mediapipe(onnx, helper):
     return mp
 
 
+def yeniden_yaz(model, onnx):
+    """Avuç modelinin TIDL 11_00_06_00 için eşdeğer yeniden yazımı (dosyanın başındaki 4. adım). Dönüş: (model,
+    değiştirilen Conv sayısı, değiştirilen PRelu sayısı)."""
+    from onnx import helper, numpy_helper
+    g = model.graph
+    sabit = {t.name: t for t in g.initializer}
+    conv_say = prelu_say = 0
+    for n in list(g.node):
+        if n.op_type == "Conv":
+            a = {x.name: helper.get_attribute_value(x) for x in n.attribute}
+            p = list(a.get("pads", [0, 0, 0, 0]))
+            if p[:2] == p[2:]:
+                continue
+            k, st = list(a["kernel_shape"]), list(a.get("strides", [1, 1]))
+            assert k == [5, 5] and st == [2, 2] and p == [1, 1, 2, 2], (n.name, k, st, p)
+            w = numpy_helper.to_array(sabit[n.input[1]])
+            w7 = np.zeros(w.shape[:2] + (7, 7), w.dtype)
+            w7[:, :, 2:, 2:] = w                       # pencere [2i-1, 2i+3] = 7x7'nin [2i-3, 2i+3]'ünün son 5'i
+            ad = n.input[1] + "_k7"
+            g.initializer.append(numpy_helper.from_array(w7, ad))
+            n.input[1] = ad
+            for x in n.attribute:
+                if x.name == "kernel_shape":
+                    x.CopyFrom(helper.make_attribute("kernel_shape", [7, 7]))
+                elif x.name == "pads":
+                    x.CopyFrom(helper.make_attribute("pads", [3, 3, 3, 3]))
+            conv_say += 1
+        elif n.op_type == "PRelu":
+            a = numpy_helper.to_array(sabit[n.input[1]]).astype(np.float32).reshape(1, -1, 1, 1)
+            x, y, ad = n.input[0], n.output[0], n.name or n.output[0]
+            g.initializer.append(numpy_helper.from_array(a, ad + "_a"))
+            g.initializer.append(numpy_helper.from_array((1 - a).astype(np.float32), ad + "_1eksi_a"))
+            yeni = [helper.make_node("Relu", [x], [ad + "_relu"], name=ad + "_relu"),
+                    helper.make_node("Mul", [ad + "_relu", ad + "_1eksi_a"], [ad + "_pozitif"], name=ad + "_pozitif"),
+                    helper.make_node("Mul", [x, ad + "_a"], [ad + "_ax"], name=ad + "_ax"),
+                    helper.make_node("Add", [ad + "_pozitif", ad + "_ax"], [y], name=ad + "_add")]
+            sira = list(g.node).index(n)
+            g.node.remove(n)
+            for i, d in enumerate(yeni):
+                g.node.insert(sira + i, d)
+            prelu_say += 1
+    kullanilan = {i for n in g.node for i in n.input}
+    for t in list(g.initializer):
+        if t.name not in kullanilan:
+            g.initializer.remove(t)
+    del g.value_info[:]
+    model = onnx.shape_inference.infer_shapes(model)
+    onnx.checker.check_model(model)
+    return model, conv_say, prelu_say
+
+
 def main():
+    if "--yeniden-yaz" in sys.argv:
+        import glob
+
+        import onnx
+        import onnxruntime as ort
+        c, conv_say, prelu_say = yeniden_yaz(onnx.load("onnx/avuc.onnx"), onnx)
+        onnx.save(c, "onnx/avuc_c.onnx")
+        a_s = ort.InferenceSession("onnx/avuc.onnx", providers=["CPUExecutionProvider"])
+        c_s = ort.InferenceSession("onnx/avuc_c.onnx", providers=["CPUExecutionProvider"])
+        fark = 0.0
+        for f in sorted(glob.glob("kalibrasyon/avuc/*.npz")):
+            d = np.load(f)
+            for x, z in zip(a_s.run(None, {"y": d["y"], "uv": d["uv"]}), c_s.run(None, {"y": d["y"], "uv": d["uv"]})):
+                fark = max(fark, float(np.abs(x - z).max()))
+        print(f"onnx/avuc_c.onnx: {conv_say} asimetrik Conv -> 7x7 simetrik, {prelu_say} PRelu -> Relu/Mul/Add; "
+              f"{len(c.graph.node)} düğüm; kalibrasyon karelerinde avuc.onnx'ten en büyük fark {fark:.2e}")
+        return
     if "--indir" in sys.argv:
         os.makedirs("onnx/ti", exist_ok=True)
         urllib.request.urlretrieve(ADRES, TFL + ".part")

@@ -94,6 +94,43 @@ varsayılan iskelet yolu. Yapılacak: PReLU'yu Relu + Mul (eğim) + Add ile yeni
 `sudo python3 kart/kart_tani.py <videolar> --el-bulucu avuc` ile el bulma oranı ve `kare_basina_avuc_ms`,
 `--el-bulucu iskelet` ile karşılaştırma. Taklit betikleri PC'de, git dışında (~/isaret_v3_calisma/betikler/).
 
+### Denemeler: takılmaya karşı derlemeler (11 Aralık 2026, kartta denenecek)
+
+Kart TIDL 11_00_06_00'a kilitli. TI'ın bu sürümde açık bilinen hataları: TIDL-8902/4271 (asimetrik ya da standart
+dışı dolgulu Conv yalnız kartta takılır; 11_02_20'de düzeldi), TIDL-2990 (PReLU eğimi yanlış okunur, "Random bias";
+11_01_05'te düzeldi). `onnx/avuc.onnx`'te Pad düğümü yok (kanal dolgusu `avuc_hazirla.py`'de 1x1 Conv'a çevrili);
+**5 asimetrik dolgulu Conv** (5x5, adım 2, pads [1,1,2,2]: ilk evrişim ve depthwise_conv2d_4/9/14/19) ve **31 PRelu**
+(eğim [C,1,1]; 13x256, 8x128, 5x64, 5x32 kanal) var.
+
+`avuc_c` = `python derleme/avuc_hazirla.py --yeniden-yaz` -> `onnx/avuc_c.onnx`, matematiksel olarak eşdeğer:
+asimetrik 5x5 adım 2 -> 7x7 çekirdek (başa 2 sıfır satır/sütun) + simetrik dolgu 3 (adım 2'de simetrik dolgu +
+dilimleme ızgarayı kaydırır; 7x7 pencereyi birebir korur); PRelu -> Add(Mul(Relu(x), 1-a), Mul(x, a)), a sabit
+[1,C,1,1] (Sub yok). Float karşılaştırma, 24 kalibrasyon karesi: ham çıktı farkı ≤ 1,2e-4, çözülmüş avuçlar aynı
+(skor/kutu farkı ≤ 7e-7).
+
+Derlemeler (`python3 derleme/derle.py artifacts_16 8 avuc_a,avuc_c` ve `... 16 avuc_c16`; hepsi başlık
+`29 04 25 20`). Taklit: `python3 derleme/avuc_emule.py <derleme> --kare 0` (24 kalibrasyon karesi, float'ın 31 avucu,
+kutu kenarının yarısı içinde en yakın eşleşme):
+
+| Klasör | ONNX | Ne | Alt grafik | C7x'te düğüm | C7x süresi (simülatör) | "Random bias" | Taklit: bulunan avuç | Merkez farkı ort / en çok | Skor düşüşü |
+|---|---|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `avuc` | avuc.onnx | bugünkü (kartta takılan) | 1 | 144/144 | — | var (her PRelu) | taklit kare başına dakikalar | — | — |
+| `avuc_a` | avuc.onnx | bugünkü, `deny_list:layer_type` PRelu | 16 (sınır) | 63/144 | 6,0 ms + A53 | yok | 24/31 (+2 fazla) | 3,6 / 12,0 px | 0,062 |
+| `avuc_c` | avuc_c.onnx | yeniden yazım, 8 bit (ön kısım + çıkışlar 16 bit) | 1 | 237/237 | 17,4 ms | yok | **19/31** (+2 fazla) | 7,9 / 17,4 px | 0,108 |
+| `avuc_c16` | avuc_c.onnx | yeniden yazım, 16 bit | 1 | 237/237 | simülatör veremedi | yok | **30/31** | **0,6 / 2,4 px** | 0,004 |
+
+- `avuc_b` (Pad'ler CPU'da) üretilmedi: modelde Pad düğümü yok.
+- Yeniden yazılmış modelin taklidi kare başına < 0,5 s; bugünkü modelinki dakikalar. Taklitteki bu yavaşlık kartta
+  "ilk C7x çağrısı geri dönmüyor" belirtisiyle tutarlı (asimetrik dolgu yolu).
+- `avuc_c` 8 bitte avuçların üçte birini kaybediyor: 8 bit nicemleme bu modele yetmiyor (yeniden yazım float'ta
+  birebir). `avuc_c16` float'a çok yakın; kartta önce bu denenmeli, süresi kartta ölçülmeli (C7x_2'de iskeletle
+  aynı çekirdek: iskelet 43 ms + avuç).
+- `avuc_a` kartta takılmayı ayırmak için (PRelu mu, dolgu mu): 81 düğüm A53'te, yavaş olur.
+- 8 bitte "Invalid Layer Name on_/renk/Conv_output_0, on_/Transpose_output_0": 16 bit listesindeki iki ön kısım
+  adı TIDL'in birleştirdiği katmanlarda yok (bugünkü derlemede de var).
+- Kart tarafı: `--el-bulucu avuc` için model `onnx/avuc_c.onnx`, derleme `artifacts_16/avuc_c16` (ya da `avuc_c`)
+  olarak verilmeli; `cekirdek/tanima.py` ve `kart/` kart tarafında bağlanacak.
+
 ## Yeniden üretme
 
 ```
