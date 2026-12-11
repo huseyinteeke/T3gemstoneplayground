@@ -1,5 +1,9 @@
 # İşaret dili tanıma v3: kartta test
 
+> **Bu dal arşivdir (10 Aralık 2026).** Çalışma `canli-v3-kart` dalında sürüyor: 19 kelime + "işaret yok",
+> avuç bulucu, S6b zaman modeli (AUTSL testinde 0,953), IMX500 ile canlı kamera, betikler klasörlere ayrılmış.
+> Bu daldaki son commit (89dc760, S5 modeli) oradaki modellerle aşıldı.
+
 Türk İşaret Dili'nden 20 kelimeyi ve "işaret yok" durumunu videodan tanıyan final model. Eğitilmiş ağırlıklar,
 ONNX dosyaları ve kart için derlenmiş modeller bu klasörde hazır: **eğitim ve derleme gerekmez.**
 Model belgesi (FINAL_MODEL.md) ve bütün ölçümler sonraki güncellemede eklenecek; şimdilik özet aşağıda.
