@@ -12,7 +12,7 @@ doktor, telefon, icmek, yemek, nasil, nerede ve isaret_yok ("hastane" 9 Aralık 
 |---|---|
 | Zaman modeli | S6b (3 tohumun topluluğu). AUTSL ayrılmış test, PC float: genel **0,953** ([docs/ZAMAN_MODELI.md](docs/ZAMAN_MODELI.md)) |
 | Kartta canlı kamera | **14,0–14,8 işlenen FPS** (hedef 15), kare 56–70 ms ([docs/KART.md](docs/KART.md)) |
-| El kırpması kartta | iskelet + takip (`--el-bulucu iskelet_takip`, kart betiklerinde varsayılan): önce önceki karenin el noktaları, el kaybolunca iskelet; `iskelet_takip_avuc`: kayıpta avuç bulucu da (denemede, canlı 14,4 FPS) |
+| El kırpması kartta | iskelet + takip + kayıpta avuç bulucu (`--el-bulucu iskelet_takip_avuc`, varsayılan); iskelet iki karede bir (`--iskelet-her 2`), avuç bulucu boş C7x_2'de. Kartta henüz ölçülmedi: [docs/HIZ_ISARETYOK.md](docs/HIZ_ISARETYOK.md). Eski davranış: `--iskelet-her 1 --el-bulucu iskelet_takip` |
 | Açık | 8 bit avuç bulucu kartta ilk karede takılıyor (yeniden derlenecek); zaman modeli avuç + takip yoluyla eğitildi; AUTSL testinde kart gibi kesilmiş kadrajda (PC): avuç + takip 0,953, iskelet + takip (kartın yolu) 0,939, yalnız iskelet 0,904. Teslim test seti hazır değil. Ayrıntı: [docs/SORUNLAR.md](docs/SORUNLAR.md) |
 
 ## Hızlı başlangıç (kartta)
