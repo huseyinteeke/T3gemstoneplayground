@@ -363,10 +363,13 @@ def main():
     ap.add_argument("--kazanc-ozgun", action="store_true",
                     help="2A'nın IMX219 kazanç kodunu IMX500'e çevirme (eski davranış: loş ışıkta karanlık görüntü)")
     ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
-    ap.add_argument("--el-bulucu", default="iskelet_takip", choices=tanima.EL_BULUCULAR,
-                    help="el kırpması: iskelet_takip (varsayılan: önce önceki karenin el noktaları, el kaybolunca "
-                         "iskelet), iskelet (yalnız iskelet) ya da avuc (avuç bulucu + takip; zaman modeli bununla "
-                         "eğitildi, ama 8 bit avuç modeli Edge AI 11.0 kartında ilk karede takılıyor: docs/SORUNLAR.md)")
+    ap.add_argument("--iskelet-her", type=int, default=2, metavar="K",
+                    help="iskelet modeli K karede bir (2: seyrek iskelet, varsayılan; aradaki karede iskelet özelliği bir önceki karenin aynısı, boşalan C7x_2'de avuç bulucu çalışır). 1: eski davranış, her karede iskelet")
+    ap.add_argument("--el-bulucu", default="iskelet_takip_avuc", choices=tanima.EL_BULUCULAR,
+                    help="el kırpması: iskelet_takip_avuc (varsayılan: önce önceki karenin el noktaları; takip kaybolup "
+                         "bilek görünürse avuç bulucu, 16 bit; seyrek iskelette iskeletsiz karede, boş C7x_2'de; o da "
+                         "yoksa iskelet kutusu), iskelet_takip (avuç bulucusuz), iskelet (yalnız iskelet) ya da avuc "
+                         "(avuç bulucu her karede; ~10 FPS)")
     ap.add_argument("--takipsiz", action="store_true", help="yalnız avuç bulucu (takip ve iskelet yedeği yok; zaman modeli takipli yolla eğitildi)")
     ap.add_argument("--yok-kayma", type=float, default=0.0,
                     help="'isaret_yok' logit'inden çıkarılır: büyüdükçe kelimeler daha az kaçırılır, yanlış alarm artar")
@@ -411,7 +414,8 @@ def main():
         os.chmod(kayit_klasoru, 0o777)               # sudo ile çalışsa da kullanıcı dosyaları okuyup silebilsin
         print(f"DENEY: her {a.kaydet}. karede iskelet girişi {kayit_klasoru} klasörüne yazılacak", flush=True)
     t = time.perf_counter()
-    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma, el_bulucu=a.el_bulucu, takip=not a.takipsiz)
+    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma, el_bulucu=a.el_bulucu, takip=not a.takipsiz,
+                           iskelet_her=a.iskelet_her)
     print(f"Modeller yüklendi ({'A53 float' if a.cpu else 'C7x TIDL'}), {time.perf_counter() - t:.1f} s", flush=True)
 
     if a.kaynak == "imx500-isp":

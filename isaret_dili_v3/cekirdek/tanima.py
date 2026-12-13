@@ -10,6 +10,10 @@
 # iskelet kutusu (ortak.el_kutulari: dirsek -> bilek yönünden). "iskelet_takip_avuc": iskelet_takip gibi, ama bir
 # elin takibi kaybolmuşken bileği iskelette görünüyorsa avuç bulucu (onnx/avuc_d.onnx, girişi A53'te 192'ye
 # küçültülür) o karede iskeletin ardından C7x_2'de çalışır (16 bit ~48 ms); kutu sırası takip, avuç, iskelet.
+# Seyrek iskelet (iskelet_her=2): iskelet modeli iki karede bir çalışır; aradaki karede iskelet özelliği bir önceki
+# karenin aynısıdır (zaman modeli yine 15 FPS görür, eller her karede gerçek). Boşalan C7x_2'de avuç bulucu çalışır:
+# avuçlu kare iskeletle art arda ~114 ms yerine ellerle aynı anda biter. AUTSL testinde (PC, float) doğruluk
+# değişmedi (S6b, 19 kelime: 0,971 / tekrarla 0,967, kart kadrajı 0,974 / 0,971; docs/HIZ_ISARETYOK.md).
 
 import sys as _sys  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
@@ -97,8 +101,11 @@ class Tanici:
     kutusu. takip=False: yalnız avuç bulucu ("avuc")."""
 
     def __init__(self, onnx_klasoru="onnx", artifacts=None, onbellek=None, poz_float=False, kirpma="model",
-                 zaman=True, yok_kayma=0.0, el_artifacts=None, el_bulucu="avuc", takip=True):
+                 zaman=True, yok_kayma=0.0, el_artifacts=None, el_bulucu="avuc", takip=True, iskelet_her=1):
         self.yok_kayma = float(yok_kayma)
+        if int(iskelet_her) < 1:
+            raise ValueError(f"iskelet_her en az 1 olmalı, {iskelet_her!r} verildi")
+        self.iskelet_her = int(iskelet_her)     # iskelet modeli kaç karede bir (1: her karede; 2: seyrek iskelet)
         if el_bulucu not in EL_BULUCULAR:
             raise ValueError(f"el_bulucu: {', '.join(EL_BULUCULAR)} olmalı, {el_bulucu!r} verildi")
         self.el_bulucu, self.takip = el_bulucu, takip
@@ -163,6 +170,8 @@ class Tanici:
         self.bekleyen = None            # ardışık düzen: iskeleti hesaplanmış, elleri işlenmemiş kare
                                         # (Y, UV, noktalar640, kişi kutusu 640, avuç tespitleri)
         self.onceki_el = [None, None]   # takip: son işlenen karenin el noktaları (640 px) ya da None
+        self.kare_no = 0                # seyrek iskelet: işlenen kare sayacı
+        self.son_isk = None             # seyrek iskelet: son iskeletli karenin (özellik, noktalar640, kişi kutusu)
 
     def _calistir(self, ad, s, girdi, ozet):
         """Modeli çalıştırır; önbellek açıksa (PC) önce önbelleğe bakar. Dönüş: (çıktılar, ms)."""
@@ -186,19 +195,30 @@ class Tanici:
                 self.onbellek_yeni += 1
         return cikti, (time.perf_counter() - t) * 1000
 
-    def _poz(self, Y, UV, kayip=None):
+    def _poz(self, Y, UV, kayip=None, iskelet=True):
         """İskelet modeli ve (varsa) avuç bulucu, aynı çekirdekte art arda. Dönüş: (tespit, avuç çıktıları, ms, avuç ms).
         kayip: iskelet_takip_avuc'ta [sol, sağ] takibi kaybolmuş mu; avuç bulucu yalnız kaybolan elin bileği bu
-        karenin iskeletinde görünüyorsa çalışır (el_bulucu.avuc_gerekli)."""
-        tespit, ms = self._calistir("poz", self.poz, {"y": Y, "uv": UV}, lambda: Y.tobytes() + UV.tobytes())
+        karenin iskeletinde görünüyorsa çalışır (el_bulucu.avuc_gerekli).
+        iskelet=False (seyrek iskeletin aradaki karesi): iskelet modeli çalışmaz (tespit None); avuç bulucu
+        gerekiyorsa son iskeletli karenin bileklerine göre burada, C7x_2 boşken çalışır. Seyrek iskelette
+        iskeletli karede avuç bulucu çalışmaz (bir sonraki, iskeletsiz kareye kalır)."""
+        if iskelet:
+            tespit, ms = self._calistir("poz", self.poz, {"y": Y, "uv": UV}, lambda: Y.tobytes() + UV.tobytes())
+        else:
+            tespit, ms = None, 0.0
         if self.avuc is None:
             return tespit, None, ms, 0.0
         if self.el_bulucu == "iskelet_takip_avuc":
             self.avuc_sayac[1] += 1
-            kisi = ortak.kisi_sec(kart_guvenini_cevir(tespit) if self.poz_kart else tespit)
-            noktalar = ortak.ham_noktalar(kisi, 1.0)[0] if kisi is not None else None
+            if iskelet:
+                kisi = ortak.kisi_sec(kart_guvenini_cevir(tespit) if self.poz_kart else tespit)
+                noktalar = ortak.ham_noktalar(kisi, 1.0)[0] if kisi is not None else None
+            else:
+                noktalar = self.son_isk[1] if self.son_isk is not None else None
             if self.avuc_bekle > 0:         # son çalışmada avuç yoktu: bilek görünüyor ama el yok (el aşağıda)
                 self.avuc_bekle -= 1
+                return tespit, None, ms, 0.0
+            if iskelet and self.iskelet_her > 1:    # seyrek iskelet: avuç bulucu iskeletsiz karede
                 return tespit, None, ms, 0.0
             if not eb.avuc_gerekli(kayip, noktalar):
                 return tespit, None, ms, 0.0
@@ -300,8 +320,11 @@ class Tanici:
         t0 = time.perf_counter()
         Y = Y.reshape(1, 1, ortak.POZ, ortak.POZ)
         UV = UV.reshape(1, ortak.POZ // 2, ortak.POZ // 2, 2)
+        # seyrek iskelet: iskelet modeli her iskelet_her karede bir (ilk karede ve iskelet yokken her zaman)
+        iskelet = self.son_isk is None or self.kare_no % self.iskelet_her == 0
+        self.kare_no += 1
         # kayıp eller: önceki el karesinin sonucu (bu çağrıdaki el işi iskeletle aynı anda biter; bir kare gecikmeli)
-        is_ = self.is_parcacigi.submit(self._poz, Y, UV, [o is None for o in self.onceki_el])
+        is_ = self.is_parcacigi.submit(self._poz, Y, UV, [o is None for o in self.onceki_el], iskelet)
         t_el, t_el_a53 = self._bekleyeni_bitir() if self.eller else (0.0, 0.0)   # önceki kare, iskeletle aynı anda
         t1 = time.perf_counter()
         tespit, avuc_ham_cikti, t_poz, t_avuc = is_.result()
@@ -311,18 +334,23 @@ class Tanici:
         avuc = eb.coz(*avuc_ham(avuc_ham_cikti)) if avuc_ham_cikti is not None else None
         if self.el_bulucu == "iskelet_takip_avuc" and avuc_ham_cikti is not None and not avuc:
             self.avuc_bekle = AVUC_BEKLE
-        if self.poz_kart:
-            tespit = kart_guvenini_cevir(tespit)
-        kisi = ortak.kisi_sec(tespit)
-        noktalar640 = kisi_kutu = None
-        if kisi is not None:
-            noktalar, kutu = ortak.ham_noktalar(kisi, olcek)
-            oz = self.izleyici.adim(noktalar, kutu)
-            noktalar640, kisi_kutu = ortak.ham_noktalar(kisi, 1.0)
-            self.son_iskelet = (noktalar640, olcek)
+        if not iskelet:                 # seyrek iskelet: bir önceki iskeletli karenin özelliği ve noktaları
+            oz, noktalar640, kisi_kutu = self.son_isk
+            oz = oz.copy()
         else:
-            self.son_iskelet = None
-            oz = self.izleyici.adim(None, None)
+            if self.poz_kart:
+                tespit = kart_guvenini_cevir(tespit)
+            kisi = ortak.kisi_sec(tespit)
+            noktalar640 = kisi_kutu = None
+            if kisi is not None:
+                noktalar, kutu = ortak.ham_noktalar(kisi, olcek)
+                oz = self.izleyici.adim(noktalar, kutu)
+                noktalar640, kisi_kutu = ortak.ham_noktalar(kisi, 1.0)
+                self.son_iskelet = (noktalar640, olcek)
+            else:
+                self.son_iskelet = None
+                oz = self.izleyici.adim(None, None)
+            self.son_isk = (oz, noktalar640, kisi_kutu)
         self._profil("iskelet sonrası (kişi seçimi, izleyici)", t1)
         if self.eller:
             self.bekleyen = (Y, UV, noktalar640, kisi_kutu, avuc)
