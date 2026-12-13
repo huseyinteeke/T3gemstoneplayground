@@ -81,8 +81,8 @@ def gerekli_modeller():
     import onnxruntime as ort
     s = ort.InferenceSession(str(KAYNAK / "onnx" / "zaman.onnx"), providers=["CPUExecutionProvider"])
     girisler = {g.name for g in s.get_inputs()}
-    # el okuyan model: avuç bulucu (el kırpmaları) iskeletle aynı çekirdekte çalışır
-    return ["zaman"] + (["poz"] if "iskelet" in girisler else []) + (["el", "avuc"] if "el" in girisler else [])
+    # el okuyan model: avuç bulucu avuc_d de gider (--el-bulucu iskelet_takip_avuc onu yükler)
+    return ["zaman"] + (["poz"] if "iskelet" in girisler else []) + (["el", "avuc_d"] if "el" in girisler else [])
 
 
 def kopyala_artifacts(kaynak, hedef, modeller):
