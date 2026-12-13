@@ -442,6 +442,9 @@ def main():
         })
         if kontrol:
             ek["vpac_taklit_ortalama_fark"] = round(float(np.array(kontrol)[:, :, 0].mean()), 3)
+        # yarışmanın calistir.py'si ek_metrikler'de yalnız sayı kabul eder; metin alanları "ayarlar"a
+        ayarlar = {ad: d for ad, d in ek.items() if not isinstance(d, (int, float))}
+        ek = {ad: d for ad, d in ek.items() if ad not in ayarlar}
         sonuc = {
             "metrik_adi": "dogruluk",
             "metrik_degeri": round(float(dogru.mean()), 4),
@@ -450,6 +453,7 @@ def main():
             "gecikme_p95_ms": round(float(np.percentile(kare_ms, 95)), 2),
             "ornek_sayisi": len(etiketli),
             "ek_metrikler": ek,
+            "ayarlar": ayarlar,
         }
         with open(a.sonuc, "w", encoding="utf-8") as f:
             json.dump(sonuc, f, ensure_ascii=False, indent=2)
