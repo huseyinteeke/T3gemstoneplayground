@@ -228,3 +228,18 @@ Açık: gerçek kart kamerasıyla ölçüm; kesme oranının kartın kadrajına 
 - TI TVM/TIDL desteklenen işlemler: https://software-dl.ti.com/codegen/docs/tvm/tvm_tidl_users_guide/supported-operators.html
 - edgeai-tidl-tools, sürümlere göre işlem desteği (AM67A kısıtları):
   https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/docs/supported_ops_rts_versions.md
+
+## 39 kelime modellerinin kartta ölçümü (14 Aralık 2026)
+
+400 AUTSL test klibi (39 kelime + işaret yok, 10'ar; liste `egitim/test_klipleri_39.csv`, indirme
+`egitim/test_klipleri_39_indir.py`). İskelet ve el C7x'te, VPAC, `iskelet_takip`. S7-39 C7x'te derlenmiş; S7-39E
+hem A53'te float hem C7x'te derlenmiş ölçüldü (derlenmiş: 349/400, `--yok-kayma 0`).
+
+| Model | `--yok-kayma` | Eski 19 (190) | Yeni 20 (200) | isaret_yok (10) | Toplam (400) | Makro F1 |
+|---|---|---|---|---|---|---|
+| S7-39 | 0 | 182 | 184 | 2 | 368 (0,920) | 0,915 |
+| S7-39E | 0 | 172 | 170 | 7 | 349 (0,873) | 0,888 |
+| S7-39E | 1 | 176 | 175 | 7 | 358 (0,895) | 0,903 |
+| S7-39E | 2 | 179 | 181 | 7 | 367 (0,917) | 0,918 |
+
+16,5-16,9 kare/s. Kayma değerleri bu test kliplerinde karşılaştırıldı. "isaret_yok" yalnız 10 klip.
