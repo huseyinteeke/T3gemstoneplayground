@@ -42,3 +42,16 @@ TI config.yaml ayarlarıyla TIDL 11_00_06_00'da derlendi; C7x_2'de tek başına,
 medyan 33,1, p95 51,9 (bugünkü model hatta 43,5 ms; koşullar aynı değil). 325 düğümün 216'sı C7x'te: TI'ın
 `deny_list`'i çıkış işlemlerini A53'te bırakıyor. Sonraki deneme: `deny_list` olmadan derlemek (`derle.py`'deki
 poz ayarları gibi). Kartta doğruluğu ölçülmedi.
+
+## 5. WSL'in S7 modeli kartta (`zaman-yeniden` dalı 62a8aee, aynı 200 klip)
+
+S7 derlenmiş haliyle (zaman modeli C7x'te): 187/200 (kelime 177/190, isaret_yok 10/10), 16,9 kare/s. A53'te float
+koşu aynı sayıları verdi.
+
+| Zaman modeli | `--yok-kayma` 0 | +1 | +2 |
+|---|---|---|---|
+| S6b (karttaki) | 185 + 2 = 187 | 186 + 2 = 188 | 186 + 1 = 187 |
+| S7 (WSL) | 177 + 10 = 187 | 181 + 10 = 191 | 184 + 9 = 193 |
+| S6bi | 177 + 9 = 186 | 182 + 9 = 191 | 184 + 9 = 193 |
+
+(kelime /190 + isaret_yok /10 = toplam /200.) Kayma değerleri bu test kliplerine bakılarak karşılaştırıldı.
