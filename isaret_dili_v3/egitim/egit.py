@@ -76,6 +76,9 @@ DENEYLER = {
                   cogalt="hiz,ayna,afin,eldus,maske", mixup=0.5),
     "S6b": dict(fps=15, n=32, el="avuct", yok=True, genislemeler=[1, 2, 4, 4], gizli=256, dal_gizli=64, birakma=0.4,
                 cogalt="hiz,ayna,afin,eldus,maske", mixup=0.5),
+    # S6bi: S6b, el kutuları kartın varsayılan yolundan (takip + iskelet kutusu, avuç bulucusuz)
+    "S6bi": dict(fps=15, n=32, el="iskt", yok=True, genislemeler=[1, 2, 4, 4], gizli=256, dal_gizli=64, birakma=0.4,
+                 cogalt="hiz,ayna,afin,eldus,maske", mixup=0.5),
     "S6a": dict(fps=15, n=32, el="avuct", yok=True, katman=2, cogalt="hiz,ayna,afin,eldus", eniyilestirici="adamw"),
 }
 DONEM = 200
