@@ -35,6 +35,7 @@ from avuc_hazirla import avuc_ham
 from ortak import KELIMELER, N, P
 
 AVUC_BEKLE = 5      # iskelet_takip_avuc: avuç bulucu avuç bulamazsa (bilek görünür ama el yok) bu kadar kare susar
+AVUC_ARA = 4        # iskelet_takip_avuc: kayıp sürse de avuç bulucu en çok AVUC_ARA karede bir çalışır (FPS için)
 EL_BULUCULAR = ("iskelet_takip", "iskelet_takip_avuc", "iskelet", "avuc")   # el kırpmasının yolu (Tanici, betiklerin --el-bulucu'su)
 AVUC_BOYUT = {1152: 0, 20736: 1, 864: 2, 15552: 3}   # avuç modelinin çıkışları boyuta göre: skor8, kutu8, skor16, kutu16
 
@@ -141,7 +142,7 @@ class Tanici:
                             cekirdek=2)
                      if self.el_bulucu in ("avuc", "iskelet_takip_avuc") else None)
         self.avuc_sayac = [0, 0]        # iskelet_takip_avuc: [avuç bulucunun çalıştığı kare, toplam kare]
-        self.avuc_bekle = 0             # avuç bulucu hiç avuç bulamadıysa o kadar kare çalışmaz (aşağıda AVUC_BEKLE)
+        self.avuc_bekle = 0             # avuç bulucu bu kadar kare çalışmaz (yukarıda AVUC_ARA, AVUC_BEKLE)
         self.el = (oturum(os.path.join(onnx_klasoru, f"{el_ad}.onnx"), art(el_ad), cekirdek=1)
                    if self.eller else None)
         self.kirpma = ortak.ElKirpmaGirdileri()
@@ -197,12 +198,13 @@ class Tanici:
             self.avuc_sayac[1] += 1
             kisi = ortak.kisi_sec(kart_guvenini_cevir(tespit) if self.poz_kart else tespit)
             noktalar = ortak.ham_noktalar(kisi, 1.0)[0] if kisi is not None else None
-            if self.avuc_bekle > 0:         # son çalışmada avuç yoktu: bilek görünüyor ama el yok (el aşağıda)
+            if self.avuc_bekle > 0:         # yakında çalıştı (AVUC_ARA) ya da avuç bulamadı (AVUC_BEKLE)
                 self.avuc_bekle -= 1
                 return tespit, None, ms, 0.0
             if not eb.avuc_gerekli(kayip, noktalar):
                 return tespit, None, ms, 0.0
             self.avuc_sayac[0] += 1
+            self.avuc_bekle = AVUC_ARA - 1
             y, uv = eb.avuc_girisi_192(Y, UV)
             avuc, ms_a = self._calistir("avuc", self.avuc, {"y": y, "uv": uv},
                                         lambda: b"avuc_d" + y.tobytes() + uv.tobytes())
