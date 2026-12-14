@@ -363,8 +363,8 @@ def main():
     ap.add_argument("--kazanc-ozgun", action="store_true",
                     help="2A'nın IMX219 kazanç kodunu IMX500'e çevirme (eski davranış: loş ışıkta karanlık görüntü)")
     ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
-    ap.add_argument("--el-bulucu", default="iskelet_takip", choices=tanima.EL_BULUCULAR,
-                    help="el kırpması: iskelet_takip (varsayılan: önce önceki karenin el noktaları, el kaybolunca "
+    ap.add_argument("--el-bulucu", default="iskelet_takip_avuc", choices=tanima.EL_BULUCULAR,
+                    help="el kırpması: iskelet_takip_avuc (varsayılan; önce önceki karenin el noktaları, el kaybolunca "
                          "iskelet), iskelet (yalnız iskelet) ya da avuc (avuç bulucu + takip; zaman modeli bununla "
                          "eğitildi, ama 8 bit avuç modeli Edge AI 11.0 kartında ilk karede takılıyor: docs/SORUNLAR.md)")
     ap.add_argument("--takipsiz", action="store_true", help="yalnız avuç bulucu (takip ve iskelet yedeği yok; zaman modeli takipli yolla eğitildi)")
