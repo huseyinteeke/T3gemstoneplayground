@@ -8,3 +8,5 @@
 *.mkv
 *.webm
 *.m4v
+# canlı sayfadan kaydedilen klipler (yüz içerir)
+canli/

@@ -118,3 +118,10 @@ VPAC kullanılamazsa uyarı verip A53'e geçer.
 Her zaman Ctrl+C. Betikler TIDL oturumlarını kapatıp çıkar. `kill -9` ya da zorla çıkış C7x'i kirli bırakabilir:
 sonraki açılışta "Unable to create TX channels", `TIVX_CMD_NODE_CREATE failed` ya da 0 FPS. Çözüm:
 [SORUNLAR.md](SORUNLAR.md), "C7x kilitlendi".
+
+### Sayfadan klip kaydı
+
+Canlı sayfanın sağ üstündeki **Kayıt** düğmesi (ya da boşluk tuşu): 3-2-1, hareketi yap, **Bitti** (en çok 10 s),
+ne yaptığını seç, **Evet, kaydet** ya da **Hayır, sil**. Kaydedilenler
+`benim_testlerim/canli/<kelime>/<kelime>__<zaman>.mp4` (yanındaki `.csv`: modelin kararları). Yüz içerir, git'e girmez.
+Toplu ölçüm: `sudo python3 kart/kart_tani.py benim_testlerim/canli`.

@@ -21,8 +21,10 @@ try:
 except ImportError:  # yarışma paketi: src/ düz, gerekmez
     pass
 import argparse
+import collections
 import csv
 import json
+import urllib.parse
 import os
 import queue
 import threading
@@ -61,17 +63,22 @@ SAKLA = 4 * N                                      # bellekte tutulan kare sayı
 SAYFA = """<!doctype html><meta charset=utf-8><title>Isaret dili</title>
 <style>
 body{margin:0;background:#111;color:#ddd;font:13px system-ui,sans-serif;display:flex;height:100vh}
-#g{flex:1;min-width:0;display:flex;align-items:center;justify-content:center}
+#g{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;position:relative}
+#geri{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:22vh;font-weight:700;color:#fff;text-shadow:0 0 20px #000;pointer-events:none}
+#yan{width:250px;overflow:auto;background:#1a1a1a;border-left:1px solid #333}
+#kayit{padding:10px 12px;border-bottom:1px solid #333}
+button{font:inherit;color:#eee;background:#333;border:1px solid #555;border-radius:5px;padding:6px 8px;margin:2px;cursor:pointer}
+button.ana{background:#c0392b;border-color:#c0392b;font-size:16px;width:100%}button.sec{background:#2d6cdf;border-color:#2d6cdf}
 #g img{max-width:100%;max-height:100vh;object-fit:contain}
-#p{width:250px;padding:10px 12px;overflow:auto;background:#1a1a1a;border-left:1px solid #333}
+#p{padding:10px 12px}
 h3{margin:12px 0 4px;font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.05em}
 .s{display:flex;align-items:center;gap:6px;margin:3px 0}.s b{width:70px;font-weight:500;white-space:nowrap}
 .c{flex:1;height:8px;background:#333;border-radius:4px;overflow:hidden}.c i{display:block;height:100%;background:#4a9eff}
 .s span{width:62px;text-align:right;font-variant-numeric:tabular-nums}
 #k{font-size:11px;color:#777;margin-top:12px}
-@media(max-width:800px){body{flex-direction:column;height:auto}#p{width:auto;border:0}}
+@media(max-width:800px){body{flex-direction:column;height:auto}#yan{width:auto;border:0}}
 </style>
-<div id=g><img src='/akis'></div><div id=p>Bekleniyor...</div>
+<div id=g><img src='/akis'><div id=geri></div></div><div id=yan><div id=kayit></div><div id=p>Bekleniyor...</div></div>
 <script>
 const ADI={mpu1_0:"A53 (top.)",mcu2_0:"R5F (VPAC)",c7x_1:"C7x_1 el",c7x_2:"C7x_2 iskelet"};
 function s(ad,deger,en,birim,yuzde){let o=en?Math.min(100,100*deger/en):0;
@@ -93,6 +100,31 @@ async function yenile(){try{const d=await (await fetch('/istatistik')).json();le
  h+=`<div id=k>kaynak: ${t.kaynak==='ti'?'TI perf_stats':'yalnız Linux (root değil ya da derlenemedi)'}</div>`;
  document.getElementById('p').innerHTML=h}catch(e){document.getElementById('p').textContent='Bağlantı yok'}}
 yenile();setInterval(yenile,1000);
+
+// --- video kaydı: 3-2-1, hareket, Bitti, kelime seç, kaydet ya da sil ---
+const KELIMELER=__KELIMELER__;
+const K=document.getElementById('kayit'),G=document.getElementById('geri');
+let secili=null,saat=null,sayimda=false,son='';
+async function iste(yol){const r=await fetch('/kayit/'+yol,{method:'POST'});const d=await r.json();if(!r.ok)throw new Error(d.hata||r.status);return d}
+function bas(not_){secili=null;K.innerHTML=`<button class=ana onclick="basla()">● Kayıt (boşluk)</button><div id=k>${not_||son}</div>`}
+async function basla(){if(sayimda)return;sayimda=true;K.innerHTML='Hazırlan...';
+ for(const n of [3,2,1]){G.textContent=n;await new Promise(t=>setTimeout(t,1000))}
+ try{await iste('basla')}catch(e){G.textContent='';sayimda=false;return bas('Başlatılamadı: '+e.message)}
+ sayimda=false;G.textContent='YAP';setTimeout(()=>{if(G.textContent==='YAP')G.textContent=''},600);
+ K.innerHTML='<button class=ana onclick="bitir()">■ Bitti (boşluk)</button><div id=k>kaydediliyor (en çok 10 s)</div>';
+ saat=setTimeout(bitir,10000)}
+async function bitir(){if(!saat)return;clearTimeout(saat);saat=null;G.textContent='';
+ let d;try{d=await iste('bitir')}catch(e){return bas('Hata: '+e.message)}
+ if(!d.kare)return bas('Kare alınamadı');
+ sec(d)}
+function sec(d){const n=`${d.sure} s, model: <b>${d.tahmin||'(kelime yazmadı)'}</b>`;
+ K.innerHTML=`<div id=k>${n}</div><div>Ne yaptın?</div>`+KELIMELER.map(k=>`<button data-k="${k}">${k}</button>`).join('')+
+  '<div style="margin-top:8px">Kaydedilsin mi?</div><button class=sec id=evet disabled>Evet, kaydet</button><button id=hayir>Hayır, sil</button>';
+ K.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{secili=b.dataset.k;K.querySelectorAll('[data-k]').forEach(x=>x.className=x===b?'sec':'');document.getElementById('evet').disabled=false});
+ document.getElementById('evet').onclick=async()=>{try{const r=await iste('kaydet?kelime='+secili);son=`Kaydedildi: ${secili} (bu kelimede ${r.adet})`;bas()}catch(e){alert('Kaydedilemedi: '+e.message)}};
+ document.getElementById('hayir').onclick=async()=>{await iste('sil');son='Silindi';bas()}}
+document.addEventListener('keydown',e=>{if(e.code!=='Space')return;e.preventDefault();if(saat)bitir();else if(!secili&&K.querySelector('.ana'))basla()});
+bas();
 </script>"""
 
 
@@ -108,11 +140,12 @@ class Yayin:
         self.sonuc_sayac = 0
         self.istatistik_fn = None       # /istatistik: sayfanın yan panelindeki sayılar (saniyede bir istenir)
         yayin = self
+        self.klip = KlipKayit(KOK / "benim_testlerim" / "canli", ortak.HEDEF_FPS)
 
         class Isleyici(BaseHTTPRequestHandler):
             def do_GET(s):
                 if s.path == "/":
-                    veri = SAYFA.encode()
+                    veri = SAYFA.replace("__KELIMELER__", json.dumps(list(KELIMELER))).encode()
                     s.send_response(200)
                     s.send_header("Content-Type", "text/html; charset=utf-8")
                     s.send_header("Content-Length", str(len(veri)))
@@ -163,6 +196,29 @@ class Yayin:
                 finally:
                     with yayin.kosul:
                         yayin.izleyici -= 1
+
+            def do_POST(s):
+                yol = urllib.parse.urlsplit(s.path)
+                kod, yanit = 200, {}
+                try:
+                    if yol.path == "/kayit/basla":
+                        yayin.klip.basla()
+                    elif yol.path == "/kayit/bitir":
+                        yanit = yayin.klip.bitir()
+                    elif yol.path == "/kayit/kaydet":
+                        yanit = yayin.klip.kaydet(urllib.parse.parse_qs(yol.query).get("kelime", [""])[0])
+                    elif yol.path == "/kayit/sil":
+                        yayin.klip.sil()
+                    else:
+                        kod = 404
+                except Exception as e:  # noqa: BLE001  kayıt hatası tanımayı durdurmasın, sayfada görünsün
+                    kod, yanit = 400, {"hata": str(e)}
+                veri = json.dumps(yanit).encode()
+                s.send_response(kod)
+                s.send_header("Content-Type", "application/json")
+                s.send_header("Content-Length", str(len(veri)))
+                s.end_headers()
+                s.wfile.write(veri)
 
             def log_message(*_):
                 pass
@@ -224,6 +280,73 @@ class Yayin:
                 with self.kosul:
                     self.jpeg, self.sayac = j.tobytes(), self.sayac + 1
                     self.kosul.notify_all()
+
+
+class KlipKayit:
+    """Sayfadaki "Kayıt" düğmesi: tanımaya giren kareleri (çizimsiz) bellekte tutar; "Evet" denirse
+    benim_testlerim/canli/<kelime>/<kelime>__<zaman>.mp4 olarak yazar (kart_tani.py ile ölçülebilir) ve
+    modelin o sıradaki kararlarını yanındaki .csv'ye koyar. Yüz içerir: git'e girmez, paylaşma."""
+
+    EN_COK = 180                                     # kare (~12 s): unutulan kayıt belleği doldurmasın
+
+    def __init__(self, klasor, fps):
+        self.klasor, self.fps = klasor, fps
+        self.kilit = threading.Lock()
+        self.kareler, self.kararlar, self.acik = [], [], False
+
+    def kare(self, rgb, karar, p):
+        with self.kilit:
+            if not self.acik or len(self.kareler) >= self.EN_COK:
+                return
+            self.kareler.append(rgb.copy())
+            self.kararlar.append((karar or "", "" if p is None else KELIMELER[int(np.argmax(p))],
+                                  0.0 if p is None else float(np.max(p))))
+
+    def basla(self):
+        with self.kilit:
+            self.kareler, self.kararlar, self.acik = [], [], True
+
+    def bitir(self):
+        with self.kilit:
+            self.acik = False
+            yazilan = collections.Counter(k for k, _, _ in self.kararlar if k)
+            return {"kare": len(self.kareler), "sure": round(len(self.kareler) / self.fps, 1),
+                    "tahmin": yazilan.most_common(1)[0][0] if yazilan else ""}
+
+    def sil(self):
+        with self.kilit:
+            self.kareler, self.kararlar, self.acik = [], [], False
+
+    def kaydet(self, kelime):
+        if kelime not in KELIMELER:                  # dosya yoluna yalnız bilinen adlar girer
+            raise ValueError(f"bilinmeyen kelime: {kelime!r}")
+        with self.kilit:
+            if not self.kareler:
+                raise ValueError("kaydedilecek kare yok")
+            hedef = self.klasor / kelime
+            os.makedirs(hedef, exist_ok=True)
+            for d in (self.klasor.parent, self.klasor, hedef):
+                try:
+                    os.chmod(d, 0o777)               # sudo ile çalışsa da kullanıcı okuyup silebilsin
+                except PermissionError:
+                    pass
+            ad = f"{kelime}__{time.strftime('%Y%m%d_%H%M%S')}_{int(time.time() * 1000) % 1000:03d}"
+            h, w = self.kareler[0].shape[:2]
+            yazici = cv2.VideoWriter(str(hedef / f"{ad}.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), self.fps, (w, h))
+            if not yazici.isOpened():
+                raise OSError("video yazıcı açılamadı")
+            for rgb in self.kareler:
+                yazici.write(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
+            yazici.release()
+            with open(hedef / f"{ad}.csv", "w", newline="", encoding="utf-8") as f:
+                y = csv.writer(f)
+                y.writerow(["kare", "karar", "en_olasi", "olasilik"])
+                y.writerows([i, k, e, f"{o:.3f}"] for i, (k, e, o) in enumerate(self.kararlar))
+            for u in ("mp4", "csv"):
+                os.chmod(hedef / f"{ad}.{u}", 0o666)
+            self.kareler, self.kararlar = [], []
+            print(f"KLİP kaydedildi: {hedef / ad}.mp4", flush=True)
+            return {"adet": len(list(hedef.glob("*.mp4")))}
 
 
 class KayitYazici:
@@ -546,6 +669,10 @@ def main():
                     karar = None
             pr("döngü: zaman modeli + karar", t2)
             kare_ms.append((time.perf_counter() - t1) * 1000)
+            if yayin.klip.acik:
+                if rgb is None:
+                    rgb = kaynak.rgb_cevir(yuv)
+                yayin.klip.kare(rgb, karar, p)
             if kayitci:
                 if rgb is None:
                     rgb = kaynak.rgb_cevir(yuv)
