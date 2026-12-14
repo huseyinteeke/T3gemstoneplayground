@@ -55,3 +55,7 @@ koşu aynı sayıları verdi.
 | S6bi | 177 + 9 = 186 | 182 + 9 = 191 | 184 + 9 = 193 |
 
 (kelime /190 + isaret_yok /10 = toplam /200.) Kayma değerleri bu test kliplerine bakılarak karşılaştırıldı.
+
+**14 Aralık: S7 karta varsayılan model yapıldı** (`--yok-kayma` varsayılanı 1). Kartta varsayılan ayarlarla 200
+klip: 191/200 (kelime 181/190, isaret_yok 10/10). Eski modele dönüş: `docs/ZAMAN_MODELI.md` ("S6b'ye dönüş") ve
+`--yok-kayma 0`.
