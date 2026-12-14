@@ -32,11 +32,16 @@ except ImportError:
 
 # ---- Ayarlar ----
 ISARET_YOK = "isaret_yok"
-KELIMELER = ["selam", "tesekkur", "evet", "hayir", "tamam", "yardim", "ozur_dilemek", "hoscakal", "anne", "baba",
-             "arkadas", "ev", "okul", "doktor", "telefon", "icmek", "yemek", "nasil", "nerede", ISARET_YOK]
+KELIMELER19 = ["selam", "tesekkur", "evet", "hayir", "tamam", "yardim", "ozur_dilemek", "hoscakal", "anne", "baba",
+               "arkadas", "ev", "okul", "doktor", "telefon", "icmek", "yemek", "nasil", "nerede"]
+# Dal zaman-39-kelime (deneme, 14 Aralık 2026): 19 kelimeye eklenen 20 AUTSL kelimesi (olumsuz havuzda kullanılmamış,
+# hastane/yardım bağlamına uygun; "hastane" takım kararıyla dışarıda). egitim/kelime_ekle_indir.py indirir.
+EK_KELIMELER = ["hasta", "ilac", "eczane", "igne", "tuvalet", "yorgun", "acikmak", "beklemek", "ben", "sen", "neden",
+                "kim", "yarin", "kotu", "polis", "tehlike", "para", "aile", "uzgun", "saat"]
+KELIMELER = KELIMELER19 + EK_KELIMELER + [ISARET_YOK]
 # Çıkarılan kelimeler: klipleri hiç kullanılmaz (ne kelime ne "işaret yok" olarak). "hastane": takım kararı, 9 Aralık 2026
 CIKARILAN = ["hastane"]
-K = len(KELIMELER)  # 20 sınıf: 19 kelime + işaret yok
+K = len(KELIMELER)  # 40 sınıf: 39 kelime + işaret yok (ana dalda 20)
 N = 32            # pencere: zaman modelinin gördüğü kare sayısı (32 / 15 ≈ 2,1 s)
 ZAMAN_FPS = 15.0  # zaman modelinin gördüğü kare hızı
 HEDEF_FPS = ZAMAN_FPS   # kartta saniyede işlenen kare (30 FPS videoda her 2. kare)

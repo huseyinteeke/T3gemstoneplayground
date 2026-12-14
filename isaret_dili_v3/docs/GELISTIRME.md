@@ -87,6 +87,11 @@ Ekrana her tohumun ve topluluğun ayrılmış test (AUTSL test, 6 işaretçi) do
 çapraz doğrulama: `python egitim/karsilastir.py ozellik --sonuc sonuc_v3 --isler merdiven,donem,isaretci`
 (sonuçlar ve S6b'ye giden yol: [ZAMAN_MODELI.md](ZAMAN_MODELI.md)).
 
+Güncel (14 Aralık, dal `zaman-39-kelime`): bu dalda zaman modeli 40 sınıf (19 + 20 kelime + işaret yok;
+`cekirdek/ortak.py` `EK_KELIMELER`). Varsayılan S7-39, karta önerilen alternatif S7-39E (`*_E` dosyaları); eğitim
+`deneyler/zaman_yeniden/deney.py --ek-veri`, ayrıntılar ve geçiş komutları [ZAMAN_MODELI.md](ZAMAN_MODELI.md)
+"39 kelime denemesi" bölümü. S6b yedekleri `*_S6b`.
+
 ## F. Kalibrasyon ve derleme (WSL)
 
 ```bash

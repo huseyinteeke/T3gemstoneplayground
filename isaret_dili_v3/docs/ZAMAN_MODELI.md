@@ -105,6 +105,99 @@ Ayrıntı ve kod: [deneyler/el_ust_sinir/RAPOR.md](../deneyler/el_ust_sinir/RAPO
   çöküyor (%79 → %3). Kırpmadan önce yumuşatma işe yaramadı.
 - **Sıradaki:** zaman modelini kartın yoluyla (iskelet + takip, `--turler iskt`) ve karma veriyle yeniden eğitmek;
   kart kadrajlı kliplerin `iskt` özellikleri henüz çıkarılmadı.
+- Güncel (14 Aralık): yapıldı; 19 kelimelik sonuç S7 `zaman-yeniden` dalında, 39 kelimelik deneme aşağıda.
+
+## 39 kelime denemesi: S7-39 (dal `zaman-39-kelime`, 14 Aralık 2026)
+
+Güncel: bu dalda zaman modeli **40 sınıf** (19 kelime + 20 yeni kelime + işaret yok). Ana kart modeli değil, deneme:
+19 kelimelik sonuç S7 `zaman-yeniden` dalında. Kart kodu değişmedi; kelime listesi `cekirdek/ortak.py`'den okunur
+(`KELIMELER19 + EK_KELIMELER + [ISARET_YOK]`), `tanima.py` model ile liste uyuşmazsa durur.
+
+**Yeni 20 kelime** (`EK_KELIMELER`): hasta, ilaç, eczane, iğne, tuvalet, yorgun, acıkmak, beklemek, ben, sen, neden,
+kim, yarın, kötü, polis, tehlike, para, aile, üzgün, saat. Seçim ölçütü: hastane/yardım/günlük ihtiyaç bağlamı ve
+sık soru-kişi kelimeleri; eski 40 işaretlik olumsuz havuzda ve geniş olumsuz havuzda yok ("işaret yok" ile
+çakışmaz); "hastane" takım kararıyla dışarıda. Veri: bu kelimelerin AUTSL'deki bütün klipleri
+(`egitim/kelime_ekle_indir.py`): eğitim 2495, doğrulama 378, test 338. Test yine eğitime, seçime ve kalibrasyona
+girmedi.
+
+**Düzen:** 19 kelimelik deneyle aynı (S6b mimarisi ve çoğaltmaları, aynı A–F hücreleri, 3 tohum topluluğu, aynı
+seçim kuralı). Doğrulama 874 klip, test 764 klip (19 kelimelik test kümesinin 426 klibi + yeni kelimelerin 338
+klibi; işaret yok klipleri aynı). Sütunlar: tam avuct / tam iskt / kart avuct / kart iskt. "39 kelime": işaret yok
+dışı kliplerde doğruluk; "eski 19": yalnız eski 19 kelimenin kliplerinde doğruluk (40 sınıf arasından karar).
+
+| Hücre | Doğrulama makro F1 (40 sınıf) | Test makro F1 | Test işaret yok reddi | Test eski 19 |
+|---|---|---|---|---|
+| A avuct | 0,938 / 0,925 / 0,930 / 0,901 | 0,923 / 0,912 / 0,928 / 0,904 | 0,750 / 0,767 / 0,792 / 0,792 | 0,954 / 0,958 / 0,967 / 0,925 |
+| B iskt | 0,937 / 0,934 / 0,917 / 0,916 | 0,916 / 0,922 / 0,917 / 0,916 | 0,767 / 0,758 / 0,792 / 0,792 | 0,948 / 0,964 / 0,948 / 0,944 |
+| C +karma | 0,939 / 0,939 / 0,920 / 0,913 | 0,913 / 0,917 / 0,925 / 0,907 | 0,675 / 0,700 / 0,750 / 0,692 | 0,964 / 0,974 / 0,951 / 0,951 |
+| D +olumsuz | 0,932 / 0,932 / 0,911 / 0,905 | 0,912 / 0,917 / 0,914 / 0,907 | 0,900 / 0,908 / 0,958 / 0,917 | 0,912 / 0,941 / 0,902 / 0,912 |
+| E iki el yolu | 0,937 / 0,933 / 0,924 / 0,913 | 0,919 / 0,923 / 0,923 / 0,904 | 0,942 / 0,942 / 0,967 / 0,942 | 0,918 / 0,951 / 0,915 / 0,899 |
+| F B+olumsuz | 0,934 / 0,929 / 0,914 / 0,899 | 0,904 / 0,908 / 0,909 / 0,900 | 0,892 / 0,900 / 0,933 / 0,917 | 0,905 / 0,922 / 0,899 / 0,905 |
+
+Doğrulama işaret yok reddi: A 0,88–0,93, B 0,90–0,94, C 0,87–0,91, D 0,96–0,98, E 0,98–0,99, F 0,95–0,98.
+
+**Seçim kuralı** (dört doğrulama kümesinin topluluk makro F1 ortalaması): A 0,9235, B 0,9261, **C 0,9277**,
+D 0,9203, E 0,9269, F 0,9187 → C. Farklar tohum oynamasının (±0,002–0,005) içinde.
+
+**Kuralın zayıf noktası:** 40 sınıfta "işaret yok" makro F1'in yalnız 1/40'ı; ölçüt yanlış alarmı neredeyse
+cezalandırmıyor. C'nin doğrulamadaki işaret yok reddi (0,87–0,91) E'ninkinden (0,98–0,99) açıkça düşük, F1'i ise
+yalnız 0,0008 yüksek. Bu yüzden **test sonuçlarına bakmadan, yalnız bu doğrulama farkıyla** E düzeninin son modeli de
+eğitildi (alternatif). Sonraki 40+ sınıflı seçimlerde ölçüte işaret yok reddi (ya da yanlış alarm oranı) eklenmeli.
+
+**Son modeller** (doğrulama dahil, 3 tohum), test:
+
+| Test | S7-39 (C, varsayılan) F1 | İşaret yok reddi | Eski 19 | 39 kelime | S7-39E (E) F1 | İşaret yok reddi | Eski 19 | 39 kelime |
+|---|---|---|---|---|---|---|---|---|
+| tam avuct | 0,932 | 0,792 | 0,958 | 0,947 | 0,931 | 0,933 | 0,954 | 0,913 |
+| tam iskt | 0,922 | 0,783 | 0,974 | 0,936 | 0,928 | 0,917 | 0,964 | 0,911 |
+| kart avuct | 0,927 | 0,817 | 0,951 | 0,933 | 0,934 | 0,967 | 0,951 | 0,908 |
+| kart iskt | 0,918 | 0,792 | 0,941 | 0,922 | 0,918 | 0,950 | 0,935 | 0,887 |
+
+**19 kelimelik S7 ile karşılaştırma** (aynı eski 19 kelime ve aynı işaret yok klipleri; sütun sırası aynı):
+- Eski 19 kelimenin doğruluğu: S7 0,958 / 0,971 / 0,954 / 0,938; S7-39 0,958 / 0,974 / 0,951 / 0,941; S7-39E
+  0,954 / 0,964 / 0,951 / 0,935. **20 kelime eklemek eski 19 kelimede neredeyse hiç kayıp getirmiyor.**
+- İşaret yok reddi: S7 0,983 / 0,950 / 1,000 / 0,967; S7-39E 0,933 / 0,917 / 0,967 / 0,950; S7-39 0,78–0,82.
+- Yeni kelimelerle birlikte 39 kelime doğruluğu 0,89–0,95; makro F1 (40 sınıf) 0,918–0,934 (S7'de 20 sınıf 0,953–0,974).
+- Yorum: kelime sayısını ikiye katlamak mümkün görünüyor; bedeli yeni kelimelerin kendi doğruluğu ve (E düzeninde)
+  biraz daha fazla "işaret yok" kaçırması. Kart için önerim **S7-39E**: S7-39 kartta boşta dururken S6b'den bile sık
+  kelime uydurur (işaret yok reddi 0,8). Karar takımın; canlı denemeyle doğrulanmalı.
+
+**Kart için dışa aktarma** (ikisi de): ONNX (3 tohum tek grafik, 40 sınıf), kalibrasyon yalnız 19 kelimelik
+eğitim/doğrulama özelliklerinden (`--yalniz-zaman`, test yok), 16 bit: 42/43 düğüm C7x, 0,89 ms/kare, başlık
+`29 04 25 20`. Kart taklidi ile float, 4 × 764 test penceresi:
+
+| Test | S7-39 aynı karar | S7-39 olasılık farkı ort / en çok | S7-39E aynı karar | S7-39E olasılık farkı ort / en çok |
+|---|---|---|---|---|
+| kart avuct | 1,0000 | 0,0014 / 0,030 | 0,9987 | 0,0021 / 0,059 |
+| kart iskt | 1,0000 | 0,0014 / 0,034 | 0,9987 | 0,0022 / 0,035 |
+| tam avuct | 1,0000 | 0,0013 / 0,038 | 1,0000 | 0,0014 / 0,061 |
+| tam iskt | 1,0000 | 0,0013 / 0,049 | 1,0000 | 0,0016 / 0,061 |
+
+**Dosyalar ve geçiş** (bu dalda):
+- Varsayılan S7-39: `zaman_modeli.pt`, `onnx/zaman.onnx`, `artifacts_16/zaman/`, `siniflar.txt` (40 sınıf).
+- Alternatif S7-39E: `zaman_modeli_E.pt`, `onnx/zaman_E.onnx`, `artifacts_16/zaman_E/` (sınıflar aynı).
+- S6b yedekleri (20 sınıf): `zaman_modeli_S6b.pt`, `onnx/zaman_S6b.onnx`, `siniflar_S6b.txt`, `artifacts_16/zaman_S6b/`.
+  S6b'ye ya da S7'ye dönmek için `cekirdek/ortak.py` de 20 sınıfa dönmeli: en kolayı ana dala / `zaman-yeniden`
+  dalına geçmek.
+
+```bash
+# S7-39E'yi karta varsayılan yapmak (kart artifacts_16/zaman ve siniflar.txt okur)
+cp zaman_modeli_E.pt zaman_modeli.pt && cp onnx/zaman_E.onnx onnx/zaman.onnx
+cp artifacts_16/zaman_E/* artifacts_16/zaman/
+```
+
+**Yeniden üretme:** 19 kelimelik S7 bölümündeki komutlar (`zaman-yeniden` dalı), ek olarak:
+
+```bash
+python3 egitim/kelime_ekle_indir.py <kök39>/autsl_ek     # yeni 20 kelimenin bütün klipleri (git dışı)
+python egitim/ozellik_cikar.py <kök39>/autsl_ek <kök39>/ozellik_iskt --turler avuct,iskt --gpu --el-gpu [--kirp]
+python deneyler/el_ust_sinir/bozuk_cikar.py karma <kök39>/karma_iskt --veri <kök39>/autsl_ek --bolum train,val --her 3 --turler avuct,iskt --el-gpu [--kirp]
+python deneyler/zaman_yeniden/deney.py C --el iskt --karma --tohum 0 --cihaz cuda --veri <kök19> --ek-veri <kök39> --cikti <kök39>/sonuc
+python deneyler/zaman_yeniden/deney.py SONE --el karisik --karma --olumsuz --tam-val --tohum 0 --cihaz cuda --veri <kök19> --ek-veri <kök39> --cikti <kök39>/son_egitim_E
+python deneyler/zaman_yeniden/degerlendir.py <kök39>/SONE.pt SONE <kök39>/son --ek-veri <kök39> --birlestir <kök39>/son_egitim_E/SONE__t{0,1,2}.pt
+```
+
+Süreler (RTX 4060 Laptop, 6 iş birlikte): hücre eğitimi 32–89 dk, son model 44 dk (C) / 66–79 dk (E).
 
 ## Yeniden üretme
 
