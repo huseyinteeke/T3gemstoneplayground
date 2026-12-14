@@ -105,6 +105,137 @@ Ayrıntı ve kod: [deneyler/el_ust_sinir/RAPOR.md](../deneyler/el_ust_sinir/RAPO
   çöküyor (%79 → %3). Kırpmadan önce yumuşatma işe yaramadı.
 - **Sıradaki:** zaman modelini kartın yoluyla (iskelet + takip, `--turler iskt`) ve karma veriyle yeniden eğitmek;
   kart kadrajlı kliplerin `iskt` özellikleri henüz çıkarılmadı.
+- Güncel (14 Aralık): yapıldı; sonuç S7 (aşağıdaki bölüm), kartta S6b'nin yerini aldı.
+
+## S7: kartın yoluyla, karma bozulmayla ve geniş "işaret yok" havuzuyla yeniden eğitim (14 Aralık 2026)
+
+Güncel: kartın zaman modeli artık **S7**. S6b dosyaları geri dönülebilir biçimde yanında duruyor (aşağıda "S6b'ye
+dönüş"). Kart kodu değişmedi: kart yalnız `artifacts_16/zaman` ve `siniflar.txt` okuyor; sınıflar ve sıraları aynı.
+
+**Ne denendi:** S6b'nin düzeni (genişlemeler 1,2,4,4; gizli 256; dal 64; bırakma 0,4; hız/ayna/afin/el düşürme/maske
+çoğaltması; mixup 0,5; SGD 200 dönem; 3 tohum, log-olasılık ortalaması; 15 FPS, 32 kare) sabit tutuldu, her hücrede
+**yalnız veri** değişti. Her hücre öncekine tek bir değişiklik ekler, böylece her adımın etkisi ayrı görünür:
+
+| Hücre | Değişiklik | Eğitim havuzu (bir el yolu için) |
+|---|---|---|
+| A | S6b'nin el yolu: takip → avuç bulucu → iskelet (`avuct`) | tam + kart kadrajı, 5472 (işaret yok 800) |
+| B | kartın el yolu: takip → iskelet kutusu (`iskt`) | aynı |
+| C | B + karma bozulmalı kopyalar (her 3. klip; gürültü σ 3–12, bulanıklık, parlaklık %50–100) | + tam ve kart kadrajı karma |
+| D | C + geniş "işaret yok" havuzu (aşağıda) | işaret yok 800 → 5208 |
+| E | D, iki el yolu birlikte (`iskt` ve `avuct` örnekleri aynı havuzda) | iki katı (22 876) |
+| F | B + geniş "işaret yok" havuzu (karmasız; olumsuz havuzun karmadan ayrı etkisi) | |
+
+**Geniş "işaret yok" havuzu** (`egitim/olumsuz_indir.py`, liste `egitim/olumsuz_klipleri.csv`): AUTSL eğitim
+bölümünden, hedef 19 kelime ve eski 40 olumsuz işaret dışındaki 207 işaretin her birinden 10 klip, 2070 klip, 31
+işaretçi (tohum 0). Eski havuz 40 işaretten 400 klipti. Tam ve kart kadrajlı (`--kirp`) özellikleri çıkarıldı.
+
+**Ölçüm düzeni** (`deneyler/zaman_yeniden/`): her hücre 3 tohum, topluluk = log-olasılık ortalaması.
+- Doğrulama (`dog_*`): AUTSL doğrulama bölümü, 6 işaretçi, 496 klip (376 kelime + 120 işaret yok). Hücre eğitimlerinde
+  doğrulama işaretçileri **eğitimden çıkarıldı**; seçim yalnız buna bakılarak yapıldı.
+- Test (`test_*`): ayrılmış AUTSL test, 426 klip. Eğitime, seçime ve kalibrasyona girmedi (`deney.py` bunu denetler).
+- Her küme tam kadraj ve kart kadrajı (`--kirp`, yüksekliğin %60–85'i), hem `iskt` hem `avuct` el yolu ile.
+- Ölçüler: makro F1 (20 sınıf), 19 kelime doğruluğu (işaret yok dışı kliplerde), işaret yok reddi.
+
+**Makro F1** (topluluk; sütunlar: tam avuct / tam iskt / kart avuct / kart iskt):
+
+| Hücre | Doğrulama | Test |
+|---|---|---|
+| S6b (eski kart modeli, doğrulama eğitimde) | — | 0,961 / 0,952 / 0,964 / 0,948 |
+| A | 0,956 / 0,949 / 0,939 / 0,908 | 0,941 / 0,941 / 0,952 / 0,934 |
+| B | 0,953 / 0,952 / 0,938 / 0,919 | 0,938 / 0,942 / 0,948 / 0,942 |
+| C | 0,957 / 0,957 / 0,937 / 0,930 | 0,937 / 0,937 / 0,945 / 0,943 |
+| D | 0,963 / 0,954 / 0,936 / 0,925 | 0,943 / 0,957 / 0,956 / 0,959 |
+| **E** | **0,974 / 0,970 / 0,937 / 0,921** | **0,962 / 0,963 / 0,969 / 0,956** |
+| F | 0,947 / 0,954 / 0,929 / 0,922 | 0,949 / 0,955 / 0,960 / 0,950 |
+
+**19 kelime doğruluğu / işaret yok reddi**, test (aynı sütun sırası):
+
+| Hücre | 19 kelime | İşaret yok reddi |
+|---|---|---|
+| S6b | 0,977 / 0,971 / 0,977 / 0,958 | 0,908 / 0,883 / 0,892 / 0,892 |
+| A | 0,967 / 0,971 / 0,974 / 0,954 | 0,842 / 0,825 / 0,842 / 0,842 |
+| B | 0,964 / 0,974 / 0,967 / 0,967 | 0,858 / 0,817 / 0,867 / 0,833 |
+| C | 0,967 / 0,974 / 0,971 / 0,967 | 0,842 / 0,792 / 0,842 / 0,842 |
+| D | 0,925 / 0,954 / 0,938 / 0,958 | 0,958 / 0,933 / 0,975 / 0,942 |
+| E | 0,948 / 0,958 / 0,948 / 0,938 | 0,975 / 0,958 / 0,992 / 0,975 |
+| F | 0,935 / 0,941 / 0,944 / 0,941 | 0,958 / 0,958 / 0,975 / 0,950 |
+
+**Adım adım ne öğrendik:**
+- **Kartın yoluyla eğitmek (A → B)** kartın asıl koşulunu (kart kadrajı + `iskt`) iyileştiriyor: doğrulama 0,908 →
+  0,919, test 0,934 → 0,942. Avuç yolunda kayıp yok. Eğitim ile kartın el kutusu arasındaki fark gerçek bir kayıptı.
+- **Karma bozulma (B → C)** doğrulamada `iskt` kümelerini +0,5…+1,1 puan iyileştiriyor, testte nötr (11 Aralık
+  bulgusuyla aynı). Gürültülü kart kamerasına karşı sigorta olarak tutuldu.
+- **Geniş işaret yok havuzu (B → F, C → D)** en büyük etki: test işaret yok reddi 0,79–0,87 → 0,93–0,98. Bedeli 19
+  kelime doğruluğunda 1–4 puan (model belirsizken "işaret yok" diyor). Makro F1 testte yükseliyor (kart iskt 0,943 →
+  0,959). Kartta boşta dururken kelime uydurmanın asıl çaresi bu.
+- **İki el yolu birlikte (D → E)** doğrulamada en büyük sıçrama (tam kadraj +1,1…+1,6 puan); model iki farklı el
+  kutusu dağılımını görünce kartın karışık kipine (`iskelet_takip_avuc`) de uyuyor. Kart kadrajında doğrulama yaklaşık
+  aynı.
+- A–C hücrelerinin testteki işaret yok reddi S6b'den düşük: bu hücrelerde doğrulama işaretçileri (ve onların 400
+  olumsuz klibi) eğitimde yoktu; S6b'de vardı. Kıyas son modelde (doğrulama dahil) yapıldı.
+
+**Seçim kuralı (önceden konmuş):** dört doğrulama kümesinin topluluk makro F1 ortalaması en yüksek hücre:
+A 0,9381, B 0,9407, C 0,9453, D 0,9446, **E 0,9506**, F 0,9379 → E. Test seçime bakılmadan ölçüldü. (C ile D
+doğrulamada eşit, testte D açık önde; ama seçim testle yapılmadı.)
+
+**Son model S7 = E düzeni + doğrulama da eğitimde (`--tam-val`)**, 3 tohum. Testte S6b ile kıyas (topluluk):
+
+| Test | S6b F1 | S7 F1 | S7 19 kelime | S7 işaret yok reddi |
+|---|---|---|---|---|
+| tam avuct | 0,961 | **0,970** | 0,958 | 0,983 |
+| tam iskt | 0,952 | **0,969** | 0,971 | 0,950 |
+| kart avuct | 0,964 | **0,974** | 0,954 | 1,000 |
+| kart iskt | 0,948 | **0,953** | 0,938 | 0,967 |
+| ortalama | 0,956 | **0,967** | | |
+
+Geçme koşulu (paketlemeden önce kondu): test F1 ortalaması S6b'den yüksek **ve** kart iskt F1 S6b'den düşük değil →
+geçti (`karar.json`). S6b'ye göre: işaret yok reddi 0,88–0,91 → 0,95–1,00; 19 kelime doğruluğu 1–3 puan düşük.
+
+**Kart için dışa aktarma:** `egitim/disari_aktar.py` (ONNX, 3 tohum tek grafik), kalibrasyon yalnız eğitim/doğrulama
+özelliklerinden (`kalibrasyon_hazirla.py ... --yalniz-zaman`; test yok), 16 bit derleme: 1 alt grafik, 42/43 düğüm
+C7x, 0,89 ms/kare, DDR 4,2 MB/kare; başlık `29 04 25 20` (TIDL 11_00_06_00). Kart taklidi (TIDL emülasyonu) ile float,
+test pencerelerinin hepsinde (`deneyler/zaman_yeniden/emule_test.py`, 4 × 426):
+
+| Test | Aynı karar | Float doğruluk | Taklit doğruluk | Olasılık farkı ort / en çok |
+|---|---|---|---|---|
+| kart avuct | 1,0000 | 0,9671 | 0,9671 | 0,0013 / 0,019 |
+| kart iskt | 1,0000 | 0,9460 | 0,9460 | 0,0014 / 0,034 |
+| tam avuct | 1,0000 | 0,9648 | 0,9648 | 0,0010 / 0,036 |
+| tam iskt | 0,9953 | 0,9648 | 0,9624 | 0,0010 / 0,023 |
+
+`derleme/emule_et.py --modeller zaman`: 50/50 aynı karar, logit kosinüsü 1,0000.
+
+**S6b'ye dönüş** (dosyalar yan yana duruyor):
+
+```bash
+cp zaman_modeli_S6b.pt zaman_modeli.pt && cp onnx/zaman_S6b.onnx onnx/zaman.onnx && cp siniflar_S6b.txt siniflar.txt
+rm -rf artifacts_16/zaman && cp -r artifacts_16/zaman_S6b artifacts_16/zaman     # karta artifacts_16/zaman kopyalanır
+```
+
+**Açık:** gerçek kart kamerasıyla canlı deneme (özellikle 19 kelimede kaçırma artışı hissediliyor mu; gerekirse
+işaret yok eşiği/kaydırması kartta ayarlanır). 39 kelimelik deneme ayrı dalda (`zaman-39-kelime`).
+
+**Yeniden üretme** (betikler `deneyler/zaman_yeniden/`; veri git dışında):
+
+```bash
+# özellikler: kartın yolu ve avuç yolu, tam ve kart kadrajı; karma kopyalar; geniş olumsuz havuz
+python egitim/ozellik_cikar.py <autsl kaynak> <kök>/ozellik_iskt --turler avuct,iskt --gpu --el-gpu [--parca i/n]
+python egitim/ozellik_cikar.py <autsl kaynak> <kök>/kirpik_iskt --turler avuct,iskt --gpu --el-gpu --kirp
+python deneyler/el_ust_sinir/bozuk_cikar.py karma <kök>/karma_iskt --veri <autsl kaynak> --bolum train,val --her 3 --turler avuct,iskt --el-gpu [--kirp]
+python egitim/olumsuz_indir.py         # 2070 klip -> autsl_olumsuz/ (git dışı), sonra ozellik_cikar ile olumsuz_iskt, olumsuz_kirpik_iskt
+# hücre eğitimi (tohum başına), özet ve seçim, son model, değerlendirme
+python deneyler/zaman_yeniden/deney.py E --el karisik --karma --olumsuz --tohum 0 --cihaz cuda --veri <kök> --cikti <kök>/sonuc
+python deneyler/zaman_yeniden/ozet.py <kök>/sonuc --hucreler A,B,C,D,E,F --sec <kök>/secim.json
+python deneyler/zaman_yeniden/deney.py SON --el karisik --karma --olumsuz --tam-val --tohum 0 --cihaz cuda --veri <kök> --cikti <kök>/son_egitim
+python deneyler/zaman_yeniden/degerlendir.py <kök>/SON.pt SON <kök>/son --birlestir <kök>/son_egitim/SON__t{0,1,2}.pt
+# dışa aktarma ve derleme (yukarıdaki gibi), sonra kart taklidi
+python deneyler/zaman_yeniden/emule_test.py --hazirla <kök>/test_pencereleri.npz
+source ~/ti_ortam.sh && python3 deneyler/zaman_yeniden/emule_test.py artifacts_16/zaman --pencereler <kök>/test_pencereleri.npz
+```
+
+Bütün zincir `deneyler/zaman_yeniden/kuyruk.py` ile bağımlılıklı kuyrukta koştu (bu makinenin yolları; 12 GB bellekte
+aynı anda en çok 6 iş: 9 özellik çıkarımı birlikte belleği doldurup WSL'i kilitledi). Süreler (RTX 4060 Laptop, 6 iş
+birlikte): hücre eğitimi 22–55 dk, son model 63 dk, çıkarım ~10 klip/dk/süreç.
 
 ## Yeniden üretme
 

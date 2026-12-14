@@ -87,6 +87,11 @@ Ekrana her tohumun ve topluluğun ayrılmış test (AUTSL test, 6 işaretçi) do
 çapraz doğrulama: `python egitim/karsilastir.py ozellik --sonuc sonuc_v3 --isler merdiven,donem,isaretci`
 (sonuçlar ve S6b'ye giden yol: [ZAMAN_MODELI.md](ZAMAN_MODELI.md)).
 
+Güncel (14 Aralık): kartın zaman modeli **S7** (S6b düzeni; kartın el yolu `iskt` ve avuç yolu birlikte, karma
+bozulmalı kopyalar, 2070 klipte geniş "işaret yok" havuzu, doğrulama dahil). `egit.py --deney S6b` yerine
+`deneyler/zaman_yeniden/deney.py` ile eğitildi; komutlar, sonuçlar ve S6b'ye dönüş: [ZAMAN_MODELI.md](ZAMAN_MODELI.md)
+"S7" bölümü. S6b yedekleri: `zaman_modeli_S6b.pt`, `onnx/zaman_S6b.onnx`, `siniflar_S6b.txt`, `artifacts_16/zaman_S6b/`.
+
 ## F. Kalibrasyon ve derleme (WSL)
 
 ```bash
