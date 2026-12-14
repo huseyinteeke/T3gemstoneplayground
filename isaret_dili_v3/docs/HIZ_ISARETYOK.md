@@ -23,8 +23,13 @@ AUTSL testi, S6b, avuç + takip özellikleri, iskelet ikinci karede doldurularak
 
 Tam zincir (`egitim/test_et.py`, 10 video): `--iskelet-her 1` ve `2` aynı sonucu verdi (9/10), süre 221 s → 168 s.
 
+## Dal iskelet-39-kelime
+Bu kod `zaman-39-kelime` dalına birleştirildi; zaman modeli o dalın 40 sınıflı modeli (39 kelime + işaret yok).
+Yukarıdaki tablo 20 sınıflı S6b ile ölçüldü. 40 sınıflı modelle tam zincir (`egitim/test_et.py`, PC, float,
+10 AUTSL videosu): `--iskelet-her 1` ve `2` her videoda aynı sınıfı verdi (6 kelimenin 6'sı doğru), süre 125 s → 99 s.
+
 ## Açık
 - **Kartta ölçülmedi.** Beklenen: ortalama ~16–18 FPS (hesap), avuçlu karelerde 114 ms'lik sıçrama yok.
   İlk denemede canlıda FPS'e, avuç bulucunun çalışma oranına ve takılma olup olmadığına bakılmalı
   ([SORUNLAR.md](SORUNLAR.md): avuç bulucu bir kez takılmıştı).
-- "İşaret yok" sınıfını büyük olumsuz havuzla yeniden eğitmek bu dalda yapılmadı; zaman modeli S6b ile aynı.
+- "İşaret yok" sınıfını büyük olumsuz havuzla yeniden eğitmek yapılmadı.
