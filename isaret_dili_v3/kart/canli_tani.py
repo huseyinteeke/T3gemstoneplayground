@@ -368,7 +368,7 @@ def main():
                          "iskelet), iskelet (yalnız iskelet) ya da avuc (avuç bulucu + takip; zaman modeli bununla "
                          "eğitildi, ama 8 bit avuç modeli Edge AI 11.0 kartında ilk karede takılıyor: docs/SORUNLAR.md)")
     ap.add_argument("--takipsiz", action="store_true", help="yalnız avuç bulucu (takip ve iskelet yedeği yok; zaman modeli takipli yolla eğitildi)")
-    ap.add_argument("--yok-kayma", type=float, default=1.0,
+    ap.add_argument("--yok-kayma", type=float, default=0.0,
                     help="'isaret_yok' logit'inden çıkarılır: büyüdükçe kelimeler daha az kaçırılır, yanlış alarm artar")
     ap.add_argument("--esik", type=float, default=0.6, help="kelime yazmak için en düşük olasılık")
     ap.add_argument("--el-esik", type=float, default=0.25, help="pencerede elin görünmesi gereken kare oranı")

@@ -266,3 +266,9 @@ Açık: gerçek kart kamerasıyla ölçüm; kesme oranının kartın kadrajına 
 - TI TVM/TIDL desteklenen işlemler: https://software-dl.ti.com/codegen/docs/tvm/tvm_tidl_users_guide/supported-operators.html
 - edgeai-tidl-tools, sürümlere göre işlem desteği (AM67A kısıtları):
   https://github.com/TexasInstruments/edgeai-tidl-tools/blob/master/docs/supported_ops_rts_versions.md
+
+## Kart varsayılanı yeniden S6b (14 Aralık 2026, canlı kamera)
+
+Canlı kamerada (`--el-bulucu iskelet_takip_avuc`) S6b, S7'den belirgin biçimde daha iyi tanıdı (tek kişi, sayısal
+ölçüm yok). Kliplerde S7 önde kalıyor (200 klipte 191/200, S6b 187/200), ama canlı sonuç esas alındı.
+Varsayılan `zaman` = S6b, `--yok-kayma` 0. S7 `zaman_S7` adıyla duruyor (`--yok-kayma 1` ile kullanılır).

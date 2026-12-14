@@ -22,7 +22,7 @@
 # Kullanım:
 #   sudo python3 kart/canli.py "tcp://0.0.0.0:5000?listen=1"
 #   sudo python3 kart/canli.py /dev/video0
-#   --yok-kayma K   varsayılan 1 (S7); kelimeler çok sık kaçırılıyorsa 2, boşta kelime uyduruyorsa 0
+#   --yok-kayma K   varsayılan 0 (S6b); kelimeler çok sık kaçırılıyorsa 1-2
 #   --esik E        kelimenin yazılması için olasılık (varsayılan 0,5)
 #   --kayit F       her kararı CSV'ye yaz (zaman, en olası sınıf, olasılık)
 #   --cpu, --arm    kart_tani.py'deki gibi (modeller A53'te / ölçekleme A53'te)
@@ -243,7 +243,7 @@ def main():
     ap.add_argument("--artifacts", default=str(kart_tani.MODEL_ARTIFACTS))
     ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
     ap.add_argument("--arm", action="store_true", help="ölçeklemeyi VPAC yerine A53'te yap")
-    ap.add_argument("--yok-kayma", type=float, default=1.0)
+    ap.add_argument("--yok-kayma", type=float, default=0.0)
     ap.add_argument("--el-bulucu", default="iskelet_takip", choices=tanima.EL_BULUCULAR,
                     help="el kırpması: iskelet_takip (varsayılan: önce önceki karenin el noktaları, el kaybolunca "
                          "iskelet), iskelet (yalnız iskelet) ya da avuc (avuç bulucu + takip; zaman modeli bununla "
