@@ -244,10 +244,13 @@ def main():
     ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
     ap.add_argument("--arm", action="store_true", help="ölçeklemeyi VPAC yerine A53'te yap")
     ap.add_argument("--yok-kayma", type=float, default=0.0)
-    ap.add_argument("--el-bulucu", default="iskelet_takip", choices=tanima.EL_BULUCULAR,
-                    help="el kırpması: iskelet_takip (varsayılan: önce önceki karenin el noktaları, el kaybolunca "
-                         "iskelet), iskelet (yalnız iskelet) ya da avuc (avuç bulucu + takip; zaman modeli bununla "
-                         "eğitildi, ama 8 bit avuç modeli Edge AI 11.0 kartında ilk karede takılıyor: docs/SORUNLAR.md)")
+    ap.add_argument("--iskelet-her", type=int, default=2, metavar="K",
+                    help="iskelet modeli K karede bir (2: seyrek iskelet, varsayılan; aradaki karede iskelet özelliği bir önceki karenin aynısı, boşalan C7x_2'de avuç bulucu çalışır). 1: eski davranış, her karede iskelet")
+    ap.add_argument("--el-bulucu", default="iskelet_takip_avuc", choices=tanima.EL_BULUCULAR,
+                    help="el kırpması: iskelet_takip_avuc (varsayılan: önce önceki karenin el noktaları; takip kaybolup "
+                         "bilek görünürse avuç bulucu, 16 bit; seyrek iskelette iskeletsiz karede, boş C7x_2'de; o da "
+                         "yoksa iskelet kutusu), iskelet_takip (avuç bulucusuz), iskelet (yalnız iskelet) ya da avuc "
+                         "(avuç bulucu her karede; ~10 FPS)")
     ap.add_argument("--takipsiz", action="store_true", help="yalnız avuç bulucu (takip ve iskelet yedeği yok; zaman modeli takipli yolla eğitildi)")
     ap.add_argument("--el", default=None, help="el modelinin başka bir derleme klasörü (ör. artifacts_deneme/el_8bit)")
     ap.add_argument("--esik", type=float, default=0.5, help="kelimenin yazılması için en düşük olasılık")
@@ -261,7 +264,8 @@ def main():
     a = ap.parse_args()
     signal.signal(signal.SIGINT, lambda *_: DUR.set())
 
-    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma, el_artifacts=a.el, el_bulucu=a.el_bulucu, takip=not a.takipsiz)
+    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma, el_artifacts=a.el, el_bulucu=a.el_bulucu, takip=not a.takipsiz,
+                           iskelet_her=a.iskelet_her)
     olcekleyici = kart_tani.ArmOlcekleyici()
     if not a.arm:
         try:
