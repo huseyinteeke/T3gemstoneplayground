@@ -3,6 +3,8 @@
 # Ardından aynı klasöre mp_cikar.py --bozulma <tür> ile MediaPipe referansı eklenir.
 # Kullanım (isaret_dili_v3 klasöründe, onnxruntime-gpu ortamı):
 #   python deneyler/el_ust_sinir/bozuk_cikar.py <bozulma> <çıktı> [--bolum test] [--her 1] [--parca i/n]
+#   --veri: secim.csv'li video klasörü (varsayılan autsl/; 39 kelime dalı: yeni kelimelerin klasörü)
+#   --turler: el türleri (varsayılan q90,avuct; kartın yolu için avuct,iskt)
 #   --bolum: virgülle bölümler (eğitim için karma bozulma: --bolum train,val); --her k: her k. klip (alt küme)
 import csv
 import os
@@ -23,15 +25,19 @@ def main():
     tur, cikti = sys.argv[1], sys.argv[2]
     assert tur in bozulma.TURLER and tur != "yok", tur     # temiz özellikler: ozellik/
     ek = sys.argv[3:]
-    bolumler, her = ["test"], 1
+    bolumler, her, turler, kaynak = ["test"], 1, "q90,avuct", os.path.join(KOK, "autsl")
+    if "--veri" in ek:
+        i = ek.index("--veri"); kaynak = os.path.abspath(ek[i + 1]); del ek[i:i + 2]
+    if "--turler" in ek:
+        i = ek.index("--turler"); turler = ek[i + 1]; del ek[i:i + 2]
     if "--bolum" in ek:
         i = ek.index("--bolum"); bolumler = ek[i + 1].split(","); del ek[i:i + 2]
     if "--her" in ek:
         i = ek.index("--her"); her = int(ek[i + 1]); del ek[i:i + 2]
     veri = tempfile.mkdtemp(prefix="bozuk_")
     for b in bolumler:
-        os.symlink(os.path.join(KOK, "autsl", b), os.path.join(veri, b))
-    with open(os.path.join(KOK, "autsl", "secim.csv"), encoding="utf-8") as f:
+        os.symlink(os.path.join(kaynak, b), os.path.join(veri, b))
+    with open(os.path.join(kaynak, "secim.csv"), encoding="utf-8") as f:
         satirlar = list(csv.DictReader(f))
     with open(os.path.join(veri, "secim.csv"), "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(satirlar[0]))
@@ -43,7 +49,7 @@ def main():
         return bozulma.kareler(yol, tur, klip)
     ozellik_cikar.ortak.yuv_kareleri = yuv_kareleri
     assert ozellik_cikar.ortak is ortak
-    sys.argv = ["ozellik_cikar.py", veri, cikti, "--gpu", "--turler", "q90,avuct"] + ek
+    sys.argv = ["ozellik_cikar.py", veri, cikti, "--gpu", "--turler", turler] + ek
     ozellik_cikar.main()
 
 

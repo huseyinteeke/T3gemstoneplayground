@@ -9,6 +9,9 @@ kalibrasyon/
 ozellik/
 ozellik_kirpik/
 autsl/
+autsl_olumsuz/
+/autsl
+/autsl_olumsuz
 sonuc_v3/
 sonuc_son/
 onnx/ti/
