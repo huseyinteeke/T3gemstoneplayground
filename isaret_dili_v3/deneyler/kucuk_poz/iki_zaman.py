@@ -5,6 +5,7 @@ Kullanım (isaret_dili_v3/ içinde):
 Video klasörü: <kelime>/<video>.mp4. Kartta iskelet ve el modeli C7x'te, yeni zaman modeli A53'te float çalışır.
 """
 import collections
+import os
 import sys
 from pathlib import Path
 
@@ -54,5 +55,8 @@ for g, cift in zip(gercek, kayit):
         a = sonuc[(ad, "isaret_yok" if g == "isaret_yok" else "kelime")]
         a[0] += int(KELIMELER[int(np.argmax(o))] == g)
         a[1] += 1
+if os.environ.get("IKI_KAYIT"):     # klip başına olasılıklar: sonradan kayma / topluluk denemek için
+    np.savez(os.environ["IKI_KAYIT"], gercek=np.array(gercek), karttaki=np.stack([c[0] for c in kayit]),
+             yeni=np.stack([c[1] for c in kayit]))
 for k in sorted(sonuc):
     ileti("SONUC", *k, f"{sonuc[k][0]}/{sonuc[k][1]}")
