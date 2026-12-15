@@ -282,14 +282,21 @@ def egit(klipler, ayar, tohum=0, donem=DONEM, gurultu=0.02, izle=None):
     else:
         opt = torch.optim.SGD(model.parameters(), lr=0.01, momentum=0.9, weight_decay=1e-4)
     plan = torch.optim.lr_scheduler.CosineAnnealingLR(opt, donem)
-    kayip_f = nn.CrossEntropyLoss(label_smoothing=0.1)
     yok_etiket = KELIMELER.index(ISARET_YOK)
+    agirlik = None
+    if ayar.get("yok_agirlik") is not None:     # "işaret yok" sınıfının kayıp ağırlığı (öbürleri 1)
+        agirlik = torch.ones(len(KELIMELER))
+        agirlik[yok_etiket] = float(ayar["yok_agirlik"])
+        agirlik = agirlik.to(CIHAZ)
+    kayip_f = nn.CrossEntropyLoss(weight=agirlik, label_smoothing=0.1)
     cogalt = set(filter(None, ayar.get("cogalt", "").split(",")))
     gecmis = []
     for d in range(donem):
         model.train()
         ornekler = []                       # (iskelet [P,n,1], el [E,n,1], etiket)
-        for k in hedef:
+        kat = ayar.get("kelime_kat", 1)     # kelime klipleri kat kez (kesirli kısım rastgele klipler); işaret yok sayısı aynı
+        tekrar = hedef * int(kat) + [hedef[i] for i in rng.permutation(len(hedef))[:int(round(len(hedef) * (kat % 1)))]]
+        for k in tekrar if kat != 1 else hedef:
             T = len(k["iskelet"])
             b = ortak.orta_baslangic(T, n) + int(rng.integers(-kayma, kayma + 1))
             pw = hizli_pencere(k, b, n, rng) if "hiz" in cogalt and rng.random() < 0.5 else pencere(k, b, n)

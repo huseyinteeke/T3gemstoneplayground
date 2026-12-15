@@ -19,6 +19,15 @@
 # Çıktı: <çıktı>/<hücre>__t<tohum>.npz (her ölçüm kümesinin olasılıkları) ve .pt (egit.py biçimi).
 # Ölçüm kümeleri: {dog,test}_{tam,kart}_{iskt,avuct}; 19 kelimenin test kümeleri deneyler/el_ust_sinir/yol_olc.py'nin
 # klasörlerinden (aynı 426 klip, aynı çıkarım).
+# 15 Aralık (canlı kliplerle düzeltme):
+#   --yok-oran r: her dönemde "işaret yok" örneklerinin oranı (egit.YOK_ORAN, varsayılan 0,25)
+#   --yok-agirlik w: kayıpta "işaret yok" sınıfının ağırlığı (öbür sınıflar 1; verilmezse ağırlıksız)
+#   --kelime-kat k: her dönemde kelime klipleri k kez örneklenir (1,5: hepsi bir kez + rastgele yarısı); "işaret yok"
+#     örneklerinin sayısı ve havuzu değişmez
+#   --canli <kök>: kendi kameramızla çekilmiş klipler (<kök>/ozellik_iskt, kırpmasız 512x384). "train" bölümü havuza
+#     --canli-tekrar kez girer; "test" bölümü (sınıf başına ada göre son 2, işaret yok son 8) yalnız test_canli_*
+#     kümelerinde ölçülür, eğitime ve seçime girmez.
+#   ZAMAN_VERI / ZAMAN_TEST ortam değişkenleri yolları değiştirir (Colab: colab_s7_canli.ipynb).
 import argparse
 import os
 import sys
@@ -33,8 +42,8 @@ import yollar  # noqa: F401,E402
 import egit    # noqa: E402
 import ortak   # noqa: E402
 
-VERI = os.path.expanduser("~/isaret_v3_calisma/yeniden_egitim")
-TEST = os.path.expanduser("~/isaret_v3_calisma/el_ust_sinir")
+VERI = os.environ.get("ZAMAN_VERI", os.path.expanduser("~/isaret_v3_calisma/yeniden_egitim"))
+TEST = os.environ.get("ZAMAN_TEST", os.path.expanduser("~/isaret_v3_calisma/el_ust_sinir"))
 ALT = dict(tam="ozellik_iskt", kart="kirpik_iskt", karma_tam="karma_iskt", karma_kart="karma_kirpik_iskt",
            olumsuz_tam="olumsuz_iskt", olumsuz_kart="olumsuz_kirpik_iskt")
 
@@ -56,8 +65,11 @@ def olumsuz_suz(k):
     return [x for x in k if x["autsl_ad"] not in ortak.KELIMELER]
 
 
-def kumeler_kur(kokler):
+def kumeler_kur(kokler, canli=None):
     kumeler = {}
+    if canli:
+        for el in ("iskt", "avuct"):
+            kumeler[f"test_canli_{el}"] = [x for x in yukle(f"{canli}/ozellik_iskt", el) if egit.test_mi(x)]
     for kd in ("tam", "kart"):
         for el in ("iskt", "avuct"):
             kumeler[f"dog_{kd}_{el}"] = [x for r in kokler for x in yukle(f"{r}/{ALT[kd]}", el) if x["bolum"] == "val"]
@@ -80,12 +92,23 @@ def main():
     ap.add_argument("--veri", default=VERI)
     ap.add_argument("--ek-veri", nargs="*", default=[])
     ap.add_argument("--cikti", default=None)
+    ap.add_argument("--yok-oran", type=float, default=None)
+    ap.add_argument("--yok-agirlik", type=float, default=None)
+    ap.add_argument("--kelime-kat", type=float, default=None)
+    ap.add_argument("--canli", default=None)
+    ap.add_argument("--canli-tekrar", type=int, default=5)
     a = ap.parse_args()
     egit.CIHAZ = a.cihaz
     torch.set_num_threads(2)
     kokler = [a.veri] + a.ek_veri
     ayar = dict(egit.DENEYLER["S6b"])
     ayar["el"] = "iskt" if a.el == "karisik" else a.el
+    if a.yok_oran is not None:
+        ayar["yok_oran"] = a.yok_oran
+    if a.yok_agirlik is not None:
+        ayar["yok_agirlik"] = a.yok_agirlik
+    if a.kelime_kat is not None:
+        ayar["kelime_kat"] = a.kelime_kat
     turler = ["iskt", "avuct"] if a.el == "karisik" else [a.el]
     kaynak = ["tam", "kart"] + (["karma_tam", "karma_kart"] if a.karma else []) + \
         (["olumsuz_tam", "olumsuz_kart"] if a.olumsuz else [])
@@ -100,7 +123,11 @@ def main():
                 if not a.tam_val:
                     k = [x for x in k if x["bolum"] != "val"]
                 havuz += k
-    kumeler = kumeler_kur(kokler)
+    if a.canli:
+        for el in turler:
+            havuz += [x for x in yukle(f"{a.canli}/ozellik_iskt", el) if x["bolum"] == "train"] * a.canli_tekrar
+        kaynak = kaynak + [f"canli x{a.canli_tekrar}"]
+    kumeler = kumeler_kur(kokler, a.canli)
     # güvenlik: test klipleri havuzda olamaz (aynı klibin bozulmalı/kesilmiş kopyası da)
     test_klip = {x["dosya"] for k, v in kumeler.items() if k.startswith("test") for x in v}
     assert not {x["dosya"] for x in havuz} & test_klip
@@ -124,7 +151,7 @@ def main():
     np.savez_compressed(yol + ".npz", **sonuc)
     torch.save({"durumlar": [model.state_dict()], "tohumlar": [a.tohum], "donem": a.donem, "ayar": ayar,
                 "deney": f"S6b_{a.hucre}", "siniflar": ortak.KELIMELER, "havuz": kaynak, "el_turleri": turler,
-                "tam_val": a.tam_val}, yol + ".pt")
+                "tam_val": a.tam_val, "canli": a.canli and a.canli_tekrar}, yol + ".pt")
     print("kaydedildi:", yol)
 
 

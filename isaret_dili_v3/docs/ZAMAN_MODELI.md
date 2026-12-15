@@ -272,3 +272,60 @@ Açık: gerçek kart kamerasıyla ölçüm; kesme oranının kartın kadrajına 
 Canlı kamerada (`--el-bulucu iskelet_takip_avuc`) S6b, S7'den belirgin biçimde daha iyi tanıdı (tek kişi, sayısal
 ölçüm yok). Kliplerde S7 önde kalıyor (200 klipte 191/200, S6b 187/200), ama canlı sonuç esas alındı.
 Varsayılan `zaman` = S6b, `--yok-kayma` 0. S7 `zaman_S7` adıyla duruyor (`--yok-kayma 1` ile kullanılır).
+
+## S7 canlı kliplerle yeniden eğitildi (15 Aralık 2026)
+
+Güncel: `zaman_S7` dosyaları (`zaman_modeli_S7.pt`, `onnx/zaman_S7.onnx`, `artifacts_16/zaman_S7`) yeni S7 ile
+değiştirildi; eski S7 git geçmişinde (6e4e80e). Kart varsayılanı (`zaman` = S6b) değişmedi.
+
+**Sorun:** kendi kameramızla çekilen 115 klipte (tek kişi; kart: S6b kelime 87/95, işaret yok 8/20; S7 73/95, 18/20) S7'nin
+kelime hatalarının hepsi "işaret yok"tu. Kliplerde ellerin %45'i kadrajın altından çıkıyor (AUTSL %2): omuzlar kare
+yüksekliğinin 0,63'ünde (AUTSL 0,49), omuz altında 1,1 omuz genişliği yer var (AUTSL 2,6). Kadraj fiziksel olarak
+düzeltilecek (kamera masanın ön kenarına); kart kodu değişmedi.
+
+**Eğitim** (`deneyler/zaman_yeniden/colab_s7_canli.ipynb`, Colab L4; S7 düzeni `--el karisik --karma --olumsuz`):
+canlı klipler (512x384, 15 FPS, kırpmasız; yandaki .csv'ler kullanılmadı) havuza 5 kez girdi. Sınıf başına ada göre
+son 2 klip, işaret yok için son 8 (46 klip) ayrıldı; eğitime ve seçime girmedi. Seçim AUTSL doğrulamada (4 küme makro F1
+ortalaması); AUTSL test seçime girmedi. Hücreler 3 tohum, topluluk (canlı sütunu yalnız bilgi için, seçime girmedi):
+
+| Hücre | Değişiklik | AUTSL doğrulama F1 | ayrılmış canlı F1 iskt / avuct |
+|---|---|---|---|
+| G | yalnız canlı klipler | 0,9586 | 0,923 / 0,942 |
+| O15 / O10 | işaret yok oranı 0,15 / 0,10 (`--yok-oran`) | 0,9494 / 0,9491 | 0,929 / 0,923 ; 0,948 / 0,961 |
+| W50 / W25 | kayıpta işaret yok ağırlığı (`--yok-agirlik`) | 0,9544 / 0,9514 | 0,942 / 0,961 ; 0,936 / 0,950 |
+| K15 / **K20** | kelime klipleri 1,5 / 2 kat (`--kelime-kat`), işaret yok aynı | 0,9567 / **0,9589** | 0,961 / 0,961 ; 0,923 / 0,942 |
+
+Seçilen K20; son model K20 + doğrulama dahil (`--tam-val`), 3 tohum. İşaret yok ağırlığını ya da oranını azaltmak
+AUTSL doğrulamada kaybettirdi. Canlı sütunda farklar 1-2 klip (46 klip), gürültü düzeyinde.
+
+**Sonuç** (kartın yöntemi: tohum logit ortalaması, işaret yok logit'inden kayma, orta pencere; float):
+
+| Model | AUTSL test makro F1 tam avuct / tam iskt / kart avuct / kart iskt | kelime (kart iskt) | işaret yok reddi (kart iskt) | ayrılmış canlı F1 iskt / avuct | canlı kelime / işaret yok (iskt) |
+|---|---|---|---|---|---|
+| S6b | 0,961 / 0,952 / 0,964 / 0,948 | 293/306 | 107/120 | 0,784 / 0,827 | 32/38, 3/8 |
+| eski S7, kayma 0 | 0,970 / 0,969 / 0,974 / 0,953 | 287/306 | 116/120 | 0,783 / 0,800 | 30/38, 8/8 |
+| eski S7, kayma 2 | 0,962 / 0,964 / 0,977 / 0,953 | 300/306 | 103/120 | 0,840 / 0,853 | 32/38, 7/8 |
+| yeni S7, kayma 0 | 0,959 / 0,959 / 0,973 / 0,949 | 286/306 | 115/120 | 0,923 / 0,942 | 34/38, 8/8 |
+| **yeni S7, kayma 1** | 0,967 / 0,967 / 0,980 / 0,962 | 296/306 | 112/120 | 0,961 / 0,942 | 36/38, 8/8 |
+| yeni S7, kayma 2 | 0,960 / 0,962 / 0,970 / 0,952 | 301/306 | 101/120 | 0,948 / 0,980 | 36/38, 7/8 |
+
+Ayrılmış canlı klipler aynı kişi ve aynı oturumdan: **iyimser**. Asıl ölçü, kadraj düzeltildikten sonra başka bir
+oturumda (mümkünse başka kişiyle) çekilecek kliplerle kartta yapılmalı. AUTSL testi kartın kamerasını ve kadrajını
+temsil etmiyor (eski S7 AUTSL'de önde, canlıda geride kaldı): karar ölçüsüne canlı klipler girmeli.
+
+**Önerilen `--yok-kayma`: 1.** AUTSL doğrulamada en iyisi 0 (0: 0,9589; 0,5: 0,9568; 1: 0,9563; 2: 0,9479), 1'in
+bedeli 0,003; canlı kliplerde iskt yolunda 2 kelime kazandırıyor, işaret yok reddi aynı. Kadraj değişince yeni kliplerle
+yeniden bakılmalı.
+
+**Kart:** 16 bit, TIDL 11_00_06_00 (başlık `29 04 25 20`), C7x 42/43 düğüm, 0,89 ms/kare. Taklit: kalibrasyon 50/50
+aynı karar; AUTSL test ve canlı orta pencereleri (2976 karar, kayma 0/1/2) 1 farklı karar. Denemek için:
+
+```bash
+cp zaman_modeli_S7.pt zaman_modeli.pt && cp onnx/zaman_S7.onnx onnx/zaman.onnx       # siniflar.txt aynı
+rm -rf artifacts_16/zaman && cp -r artifacts_16/zaman_S7 artifacts_16/zaman     # kartta: --yok-kayma 1
+```
+(S6b'ye dönüş yukarıdaki gibi.)
+
+**Yeniden üretme:** `colab_s7_canli.ipynb` (Drive'da yalnız özellik paketleri, video yok; paketlerin üretimi defterin
+başında). Yerelde aynı hücre: `python deneyler/zaman_yeniden/deney.py K20 --el karisik --karma --olumsuz --canli
+~/isaret_v3_calisma/canli --kelime-kat 2 [--tam-val] --tohum T`. Karşılaştırma: `deneyler/zaman_yeniden/canli_rapor.py`.
