@@ -329,3 +329,11 @@ rm -rf artifacts_16/zaman && cp -r artifacts_16/zaman_S7 artifacts_16/zaman     
 **Yeniden üretme:** `colab_s7_canli.ipynb` (Drive'da yalnız özellik paketleri, video yok; paketlerin üretimi defterin
 başında). Yerelde aynı hücre: `python deneyler/zaman_yeniden/deney.py K20 --el karisik --karma --olumsuz --canli
 ~/isaret_v3_calisma/canli --kelime-kat 2 [--tam-val] --tohum T`. Karşılaştırma: `deneyler/zaman_yeniden/canli_rapor.py`.
+
+## Kart varsayılanı: yeni S7, `--yok-kayma` 1 (15 Aralık 2026)
+
+`zaman` = yeni S7 (canlı kliplerle eğitilmiş), `--yok-kayma` varsayılanı 1 (kart_tani, canli, canli_tani). Kartta ölçüm
+(rapor: `benim_testlerim/RAPOR_yeniS7.md`, git dışı): AUTSL 200 klip 190/200 (kayma 1), kendi ayrılmış 46 klibimizde
+kelime 35/38, işaret yok 7/8; modelin bilmediği 20 işaretin 200 klibinde ret 171/200 (S6b 96/200).
+S6b'ye dönüş: `cp zaman_modeli_S6b.pt zaman_modeli.pt && cp onnx/zaman_S6b.onnx onnx/zaman.onnx &&
+rm -rf artifacts_16/zaman && cp -r artifacts_16/zaman_S6b artifacts_16/zaman`, kartta `--yok-kayma 0`.
