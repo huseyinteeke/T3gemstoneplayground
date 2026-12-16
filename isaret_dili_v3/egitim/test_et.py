@@ -63,6 +63,8 @@ def main():
     ap.add_argument("--poz-float", action="store_true", help="--artifacts ile: iskelet modelini float çalıştır")
     ap.add_argument("--json", default=None, help="ayrıntılı sonuçların yazılacağı dosya")
     ap.add_argument("--yok-kayma", type=float, default=0.0, help="'işaret yok' logit'inden çıkarılır (tanima.py)")
+    ap.add_argument("--iskelet-her", type=int, default=2, metavar="K",
+                    help="iskelet modeli K karede bir (2: seyrek iskelet, varsayılan; aradaki karede iskelet bir öncekinin aynısı, avuç bulucu boş C7x_2'de). 1: eski davranış, her karede iskelet")
     ap.add_argument("--el-bulucu", default="avuc", choices=tanima.EL_BULUCULAR,
                     help="el kırpması: avuc (varsayılan; zaman modeli bununla eğitildi), iskelet_takip (kartın yolu) ya da iskelet")
     ap.add_argument("--takipsiz", action="store_true", help="yalnız avuç bulucu (takip ve iskelet yedeği yok; zaman modeli takipli yolla eğitildi)")
@@ -71,7 +73,7 @@ def main():
     videolar = ortak.videolari_listele(a.klasor)
     if not videolar:
         raise SystemExit("video bulunamadı")
-    tanici = tanima.Tanici(a.onnx, a.artifacts, onbellek=a.onbellek, poz_float=a.poz_float, yok_kayma=a.yok_kayma, el_bulucu=a.el_bulucu, takip=not a.takipsiz)
+    tanici = tanima.Tanici(a.onnx, a.artifacts, onbellek=a.onbellek, poz_float=a.poz_float, yok_kayma=a.yok_kayma, el_bulucu=a.el_bulucu, takip=not a.takipsiz, iskelet_her=a.iskelet_her)
     tur = f"kart taklidi ({a.artifacts})" if a.artifacts else "float"
     print(f"{len(videolar)} video; model: {tur}")
 

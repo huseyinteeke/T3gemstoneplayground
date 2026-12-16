@@ -35,6 +35,7 @@ FPS'i, kare süresi (iskelet, el, elin A53 payı) ve kameranın pozlama/kazanç 
 | Seçenek | Varsayılan | Açıklama |
 |---|---|---|
 | `--el-bulucu` | iskelet_takip | El kırpması önce önceki karenin el noktalarından (takip), el kaybolunca iskeletten; C7x'e iş eklemez. `iskelet`: yalnız iskelet. `iskelet_takip_avuc`: aynısı, ama takibi kaybolmuş elin bileği görünüyorsa avuç bulucu (`avuc_d`, 16 bit, ~48 ms) o karede çalışır (canlıda karelerin ~%6'sı; 14,4 FPS). `avuc`: avuç bulucu + takip (zaman modeli bununla eğitildi; kartta her karede çalışırsa ~10 FPS, [SORUNLAR.md](SORUNLAR.md)) |
+| `--iskelet-her` | 2 | İskelet modeli kaç karede bir çalışır. 2 (seyrek iskelet): aradaki karede iskelet özelliği bir öncekinin aynısı, eller her karede gerçek; avuç bulucu iskeletsiz karede, boş C7x_2'de, ellerle aynı anda çalışır. Yeniden eğitim gerekmez. PC'de (S7, 25 AUTSL videosu) her videoda aynı sınıf; el bulunan kare %91,7 → %90,9. Kartta henüz ölçülmedi. 1: eski davranış |
 | `--video-kaydet` | kapalı | Tanımaya giren kareleri (çizimsiz) `canli_kayit/<tarih_saat>/goruntu.avi`'ye (MJPEG, 15 FPS), her karenin tahminini `tahmin.csv`'ye yazar (ayrı iş parçacığı; veri yerelde kalır, yüz içerir, git'e girmez) |
 | `--istatistiksiz` | kapalı | Sayfadaki TI istatistik panelini kapatır |
 | `--poz-ust` | 2615 | Yazılım pozlamasının üst sınırı (satır; ~12,6 µs/satır, 2615 ≈ 33 ms). Aydınlık ortamda 800 (≈10 ms) daha keskin |

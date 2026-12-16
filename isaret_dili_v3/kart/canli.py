@@ -244,6 +244,8 @@ def main():
     ap.add_argument("--cpu", action="store_true", help="modelleri C7x yerine A53'te float çalıştır")
     ap.add_argument("--arm", action="store_true", help="ölçeklemeyi VPAC yerine A53'te yap")
     ap.add_argument("--yok-kayma", type=float, default=1.0)
+    ap.add_argument("--iskelet-her", type=int, default=2, metavar="K",
+                    help="iskelet modeli K karede bir (2: seyrek iskelet, varsayılan; aradaki karede iskelet bir öncekinin aynısı, avuç bulucu boş C7x_2'de). 1: eski davranış, her karede iskelet")
     ap.add_argument("--el-bulucu", default="iskelet_takip", choices=tanima.EL_BULUCULAR,
                     help="el kırpması: iskelet_takip (varsayılan: önce önceki karenin el noktaları, el kaybolunca "
                          "iskelet), iskelet (yalnız iskelet) ya da avuc (avuç bulucu + takip; zaman modeli bununla "
@@ -261,7 +263,7 @@ def main():
     a = ap.parse_args()
     signal.signal(signal.SIGINT, lambda *_: DUR.set())
 
-    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma, el_artifacts=a.el, el_bulucu=a.el_bulucu, takip=not a.takipsiz)
+    tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, yok_kayma=a.yok_kayma, el_artifacts=a.el, el_bulucu=a.el_bulucu, takip=not a.takipsiz, iskelet_her=a.iskelet_her)
     olcekleyici = kart_tani.ArmOlcekleyici()
     if not a.arm:
         try:

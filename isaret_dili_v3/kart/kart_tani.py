@@ -236,6 +236,8 @@ def main():
     ap.add_argument("--vpac-kontrol", type=int, default=8)
     ap.add_argument("--el", default=None, help="el modelinin başka bir derleme klasörü (ör. artifacts_deneme/el_8bit)")
     ap.add_argument("--a53-kirpma", action="store_true", help="el kırpması A53'te (v2), hız karşılaştırması için")
+    ap.add_argument("--iskelet-her", type=int, default=2, metavar="K",
+                    help="iskelet modeli K karede bir (2: seyrek iskelet, varsayılan; aradaki karede iskelet bir öncekinin aynısı, avuç bulucu boş C7x_2'de). 1: eski davranış, her karede iskelet")
     ap.add_argument("--el-bulucu", default="iskelet_takip", choices=tanima.EL_BULUCULAR,
                     help="el kırpması: iskelet_takip (varsayılan: önce önceki karenin el noktaları, el kaybolunca "
                          "iskelet), iskelet (yalnız iskelet) ya da avuc (avuç bulucu + takip; zaman modeli bununla "
@@ -275,7 +277,7 @@ def main():
         print(f"El modeli: {a.el}", flush=True)
     tanici = tanima.Tanici(a.onnx, None if a.cpu else a.artifacts, kirpma="a53" if a.a53_kirpma else "model",
                            el_artifacts=a.el,
-                           yok_kayma=a.yok_kayma, el_bulucu=a.el_bulucu, takip=not a.takipsiz)
+                           yok_kayma=a.yok_kayma, el_bulucu=a.el_bulucu, takip=not a.takipsiz, iskelet_her=a.iskelet_her)
     kirpma_adi = "A53 (v2, numpy)" if a.a53_kirpma else "el modelinin içinde (C7x_1)"
     yukleme_s = time.perf_counter() - t
     olcekleyici = ArmOlcekleyici()
