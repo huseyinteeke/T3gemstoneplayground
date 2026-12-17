@@ -355,3 +355,27 @@ kaldırıldı (gerekirse git geçmişinde: 022dc34). Geriye kalan dersler:
 | S5e4, S5e3 | "el var" eşiği 0,4 / 0,3 | 0,850 / 0,849 | kazanç yok, eşik 0,5 kaldı |
 
 S2-S3 ile S4-S5'in çapraz doğrulama değerleri doğrudan karşılaştırılamaz: S4'ten itibaren "işaret yok" sınıfı da var.
+
+## S7 kopyaları kaldırıldı (17 Aralık 2026)
+
+Güncel: varsayılan `zaman` zaten yeni S7. Aynı içerikli `zaman_S7` dosyaları kaldırıldı; yukarıdaki "zaman_S7'yi kopyala"
+komutları artık gerekmez. Geri dönüş modeli `zaman_S6b` duruyor.
+
+## 39 kelime denemesinin özeti (dalı kapatıldı, etiket `arsiv/zaman-39-kelime`)
+
+19 kelimeye 20 kelime eklendi (hasta, ilaç, eczane, iğne, tuvalet, yorgun, acıkmak, beklemek, ben, sen, neden, kim, yarın,
+kötü, polis, tehlike, para, aile, üzgün, saat): 40 sınıf, S7 düzeni, kart kodu aynı. Canlı klipler eğitimde yoktu.
+
+Kartta 400 AUTSL test klibi (14 Aralık; sınıf başına 10):
+
+| Model | `--yok-kayma` | Eski 19 (190) | Yeni 20 (200) | İşaret yok (10) | Toplam |
+|---|---|---|---|---|---|
+| S7-39 | 0 | 182 | 184 | 2 | 368 |
+| S7-39E (geniş olumsuz havuz) | 0 | 172 | 170 | 7 | 349 |
+| S7-39E | 1 | 176 | 175 | 7 | 358 |
+| S7-39E | 2 | 179 | 181 | 7 | 367 |
+
+- Kelime sayısını ikiye katlamak eski 19 kelimede AUTSL testinde neredeyse hiç kayıp getirmedi (0,958'e karşı 0,954-0,958).
+- Makro F1 ile seçim 40 sınıfta yanlış alarmı görmüyor ("işaret yok" ölçütün 1/40'ı): seçime ret oranı da katılmalı.
+- Öneri S7-39E'ydi: S7-39 boşta dururken kelime uyduruyor (PC'de ret ~0,8).
+- Ayrıntılı tablolar, modeller ve yeniden üretme komutları etikette.

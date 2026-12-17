@@ -7,10 +7,7 @@
 #            python3 derleme/derle.py artifacts_16 16 el_kirpik  -> v2'nin el modeli (kırpma A53'te); yalnız kartta iki
 #                                                          kırpma yolunun hızını karşılaştırmak için (kart_tani.py --a53-kirpma)
 #            python3 derleme/derle.py artifacts_16 8 avuc  -> avuç bulucu (el_bulucu.py; kalibrasyon_hazirla.py ... --avuc)
-#            python3 derleme/derle.py artifacts_16 8 avuc_a,avuc_c,avuc_c16  -> avuç bulucunun kartta takılmasına karşı
-#                                                          denemeler (avuc_hazirla.py --yeniden-yaz; aşağıda AVUC_DENEME)
-#            python3 derleme/derle.py artifacts_16 16 avuc_kes/01_on_isleme  -> avuç bulucunun kesitleri (avuc_kes.py;
-#                                                          kartta hatalı katmanı bulmak için), 16 bit
+#            python3 derleme/derle.py artifacts_16 16 avuc_d  -> kartta kullanılan avuç bulucu (giriş 192x192)
 #            İskelet modeli her durumda 8 bittir (TI'ın kendi ayarları: baş ve gövde ilk katmanı 16 bit).
 # Çıktı:     <klasör>/zaman, <klasör>/el, <klasör>/poz  -> karta bu klasörler gider
 #            El modeli karışık hassasiyet: python3 derleme/derle.py artifacts_16 8 el (kırpma ve çıkış katmanları 16 bit,
@@ -84,15 +81,6 @@ ISLER = [
     # Avuç bulucu (el_bulucu.py): 8 bit; küçültme + renk katmanları ve çıkış evrişimleri 16 bit (AVUC_16BIT)
     ("avuc", 8, {"advanced_options:calibration_iterations": 10,
                  **({"advanced_options:output_feature_16bit_names_list": AVUC_16BIT} if AVUC_16BIT else {})}),
-    # Avuç bulucunun kartta ilk C7x çağrısında takılmasına karşı denemeler (AVUC_DENEME; kart 11_00_06_00'a kilitli):
-    #   avuc_a: bugünkü model, PRelu'lar CPU'da (TIDL-2990: PReLU eğimi yanlış okunur, "Random bias")
-    #   avuc_c: avuc_hazirla.py --yeniden-yaz (asimetrik dolgu -> 7x7 simetrik, TIDL-8902/4271; PRelu -> Relu/Mul/Add)
-    #   avuc_c16: avuc_c, tümü 16 bit
-    ("avuc_a", 8, {"advanced_options:calibration_iterations": 10, "deny_list:layer_type": "PRelu",
-                   **({"advanced_options:output_feature_16bit_names_list": AVUC_16BIT} if AVUC_16BIT else {})}),
-    ("avuc_c", 8, {"advanced_options:calibration_iterations": 10,
-                   **({"advanced_options:output_feature_16bit_names_list": AVUC_16BIT} if AVUC_16BIT else {})}),
-    ("avuc_c16", 16, {"advanced_options:calibration_iterations": 10}),
     ("poz", 8, {"advanced_options:calibration_iterations": 4,     # TI: 12; PC'de çok yavaş, 4 yeterli
                 "advanced_options:activation_clipping": 1, "advanced_options:weight_clipping": 1,
                 "advanced_options:bias_calibration": 1, "advanced_options:pre_batchnorm_fold": 1,
@@ -104,17 +92,13 @@ ISLER = [
 ]
 
 
-AVUC_DENEME = {"avuc_a": "avuc", "avuc_c": "avuc_c", "avuc_c16": "avuc_c"}     # derleme adı -> onnx/<ad>.onnx
-# avuc_kes/<ad>: avuc_kes.py'nin kesitleri (onnx/avuc_kes/<ad>.onnx), avucun kalibrasyon kareleriyle
 # avuc_d: küçültme modelin dışında (avuc_hazirla.py --dis-kucultme; giriş 192x192, el_bulucu.avuc_girisi_192), BIT
-# bitle; avuc_kes_d/<ad>: onun kesitleri. 8 bitte ön kısım ve çıkışlar 16 bit.
+# bitle. 8 bitte ön kısım ve çıkışlar 16 bit.
 _d_onnx = onnx.load("onnx/avuc_d.onnx", load_external_data=False) if os.path.exists("onnx/avuc_d.onnx") else None
 AVUC_D_16BIT = ", ".join([o for n in _d_onnx.graph.node if n.op_type != "Constant" and n.name.startswith("on_/")
                           for o in n.output] + ["skor8", "kutu8", "skor16", "kutu16"]) if _d_onnx is not None else ""
 ISLER += [("avuc_d", BIT, {"advanced_options:calibration_iterations": 10,
                            **({"advanced_options:output_feature_16bit_names_list": AVUC_D_16BIT} if BIT == 8 else {})})]
-ISLER += [(s, BIT, {"advanced_options:calibration_iterations": 10}) for s in SECILEN
-          if s.startswith("avuc_kes/") or s.startswith("avuc_kes_d/")]
 
 
 def basarim(klasor):
@@ -140,8 +124,8 @@ def basarim(klasor):
 
 
 for ad, bit, ek in [i for i in ISLER if i[0] in SECILEN]:
-    model = f"onnx/{AVUC_DENEME.get(ad, ad)}.onnx"
-    ornekler = sorted(glob.glob(f"kalibrasyon/{'avuc' if ad in AVUC_DENEME or ad.startswith('avuc_kes') or ad == 'avuc_d' else ad}/*.npz"))
+    model = f"onnx/{ad}.onnx"
+    ornekler = sorted(glob.glob(f"kalibrasyon/{'avuc' if ad == 'avuc_d' else ad}/*.npz"))
     ornekler = ornekler[:12] if ad == "poz" else ornekler     # TI'ın ayarı: iskelet modeli için 12 kare
     if not ornekler:
         raise SystemExit(f"kalibrasyon/{ad} boş: önce kalibrasyon_hazirla.py çalıştır")
@@ -158,7 +142,7 @@ for ad, bit, ek in [i for i in ISLER if i[0] in SECILEN]:
                                  providers=["TIDLCompilationProvider", "CPUExecutionProvider"],
                                  provider_options=[ayarlar, {}])
     girisler = [g.name for g in oturum.get_inputs()]          # yalnız iskelet okuyan zaman modeli olabilir
-    kucult = oturum.get_inputs()[0].shape[-1] == 192            # avuc_d ve kesitleri: küçültme dışarıda
+    kucult = oturum.get_inputs()[0].shape[-1] == 192            # avuc_d: küçültme dışarıda
     if kucult:
         sys.path.insert(0, os.path.abspath("cekirdek"))
         from el_bulucu import avuc_girisi_192

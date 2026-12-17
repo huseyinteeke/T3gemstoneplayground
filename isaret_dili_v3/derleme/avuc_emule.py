@@ -1,6 +1,6 @@
 # avuc_emule.py — avuç bulucunun derlemelerini (artifacts_16/avuc*, derle.py) PC'de TIDL taklidiyle float ONNX'e
 # karşı dener (TI ortamında: source ~/ti_ortam.sh). Taklit bu modelde yavaş: birkaç kare yeter.
-# Kullanım:  python3 derleme/avuc_emule.py avuc_c [--kare 3]
+# Kullanım:  python3 derleme/avuc_emule.py avuc_d [--kare 3]
 #   ham çıktılarda en büyük fark, çözülmüş avuçlar (el_bulucu.coz): sayı, skor ve kutu farkı (640 px)
 import sys as _sys  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
@@ -16,12 +16,12 @@ import el_bulucu
 import tanima
 from avuc_hazirla import avuc_ham
 
-KAYNAK = {"avuc": "avuc", "avuc_a": "avuc", "avuc_c": "avuc_c", "avuc_c16": "avuc_c", "avuc_d": "avuc_d"}
+KAYNAK = {"avuc": "avuc", "avuc_d": "avuc_d"}
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("derleme", help="artifacts_16 altındaki klasör: avuc, avuc_a, avuc_c, avuc_c16")
+    ap.add_argument("derleme", help="artifacts_16 altındaki klasör: avuc_d")
     ap.add_argument("--kare", type=int, default=3, help="0: bütün kalibrasyon kareleri")
     ap.add_argument("--kok", default="artifacts_16", help="derleme klasörünün kökü (8 bit avuc_d: artifacts)")
     a = ap.parse_args()

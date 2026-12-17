@@ -59,3 +59,5 @@ koşu aynı sayıları verdi.
 **14 Aralık: S7 karta varsayılan model yapıldı** (`--yok-kayma` varsayılanı 1). Kartta varsayılan ayarlarla 200
 klip: 191/200 (kelime 181/190, isaret_yok 10/10). Eski modele dönüş: `docs/ZAMAN_MODELI.md` ("S6b'ye dönüş") ve
 `--yok-kayma 0`.
+
+Güncel (17 Aralık 2026): `zaman_iskt.onnx` depodan kaldırıldı (`arsiv/deneme-dosyalari` etiketinde); yerini S7 aldı.

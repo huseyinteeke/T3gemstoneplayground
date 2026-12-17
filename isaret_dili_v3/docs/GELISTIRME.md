@@ -117,6 +117,7 @@ python derleme/avuc_hazirla.py --yeniden-yaz                   # avuc.onnx -> av
 python derleme/avuc_hazirla.py --dis-kucultme                  # avuc_c.onnx -> avuc_d.onnx (giriş 192; küçültme A53'te)
 python3 derleme/derle.py artifacts_16 16 avuc_d                # kartta kullanılan (16 bit)
 python3 derleme/avuc_emule.py avuc_d --kare 0                  # taklit: float'ın avuçlarından kaçı bulunuyor
+# Güncel (17 Aralık): aşağıdaki kesit betikleri kaldırıldı, arsiv/deneme-dosyalari etiketinde
 python derleme/avuc_kes.py --d                                 # onnx/avuc_kes_d/<ad>.onnx (hatalı katmanı aramak için)
 python3 derleme/derle.py artifacts_16 16 avuc_kes_d/01_yuv     # her kesit (aynı anda derlenebilir, ~0,7 GB/süreç)
 python3 derleme/kesit_emule.py --kesitler onnx/avuc_kes_d --artifacts artifacts_16/avuc_kes_d

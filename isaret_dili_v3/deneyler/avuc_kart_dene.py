@@ -2,7 +2,7 @@
 # mu, süresi ne kadar, çıktısı float modelle (A53'te, ONNX Runtime) ne kadar aynı. Canlı uygulamayı ve öbür modelleri
 # yüklemez; böylece takılan bir derleme yalnız bu deneyi etkiler.
 #
-#   sudo python3 deneyler/avuc_kart_dene.py VIDEO [--artifacts artifacts_16/avuc] [--onnx onnx/avuc.onnx] [--kare 10]
+#   sudo python3 deneyler/avuc_kart_dene.py VIDEO [--artifacts artifacts_16/avuc_d] [--onnx onnx/avuc_d.onnx] [--kare 10]
 #
 # Birden çok derleme (ör. WSL'den gelen avuc_a, avuc_b, ...) tek tek, her biri ayrı çalıştırmada denenir. İlk çağrı
 # 60 saniyede dönmezse betik uyarı yazar ama süreci öldürmez: takılan C7x yalnız kartı fişten çekip açınca düzelir
@@ -43,8 +43,8 @@ def iou(a, b):
 def main():
     ap = argparse.ArgumentParser(description="avuç bulucunun bir derlemesini kartta tek başına dener")
     ap.add_argument("video")
-    ap.add_argument("--artifacts", default="artifacts_16/avuc", help="denenecek derleme klasörü")
-    ap.add_argument("--onnx", default="onnx/avuc.onnx", help="derlemenin ONNX'i (float karşılaştırma da bununla)")
+    ap.add_argument("--artifacts", default="artifacts_16/avuc_d", help="denenecek derleme klasörü")
+    ap.add_argument("--onnx", default="onnx/avuc_d.onnx", help="derlemenin ONNX'i (float karşılaştırma da bununla)")
     ap.add_argument("--kare", type=int, default=10, help="videodan eşit aralıklı kaç kare")
     ap.add_argument("--float-yok", action="store_true", help="float karşılaştırmayı atla (yalnız açılış ve süre)")
     ap.add_argument("--iz", metavar="KLASOR", help="UYARI: Edge AI 11.0 kartında C7x_2 bu kipte takıldı (11 Aralık; fişten çekmek gerekti), kullanmayın. Katman izi: yalnız ilk seçilen kareyi debug_level 3 ile çalıştırır; "

@@ -180,3 +180,8 @@ Avuç bulucu sürecinden öğrenilenler (ayrıntı yukarıda ve [EL_BULUCU.md](E
 
 ### Kare hızını artırmak doğruluğu artırmıyor
 - 7,5 ve 15 FPS ile ölçüldü: anlamlı fark yok. Kare hızı tepki süresini ve el takibini etkiler, doğruluğu değil.
+
+Güncel (17 Aralık 2026): kesit deneyinin betikleri (`avuc_kes.py`, `kesit_emule.py`, `ara_karsilastir.py`) ve modelleri
+depodan kaldırıldı. Aynı sorun yeniden çıkarsa: `git checkout arsiv/deneme-dosyalari -- isaret_dili_v3/<yol>`.
+Tamamen 16 bit el derlemesi (`artifacts_deneme/el_16bit`) de kaldırıldı: el başına 48 ms, karışık hassasiyet 18 ms ve
+doğruluk aynı.

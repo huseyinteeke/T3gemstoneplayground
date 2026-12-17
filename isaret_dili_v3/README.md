@@ -114,7 +114,6 @@ zaman modeli ~2 ms. Kısa pozlamada (10 ms) loş odada görüntü karanlık kal�
 | [`deneyler/`](deneyler/) | Ölçüm betikleri ve denemeler: `zaman_yeniden/` (S7'nin eğitimi, Colab defteri), `el_ust_sinir/`, `el_bulucu_olc.py`, `poz_karsilastir.py` |
 | [`teslim/`](teslim/) | Yarışma paketi: `paketle.py`, `takim_README.md` (paketin README taslağı) |
 | `onnx/`, `artifacts_16/` | ONNX modelleri ve kart için derlenmiş hâlleri (zaman ve kartta kullanılan avuç bulucu `avuc_d` 16 bit, iskelet 8 bit, el karışık). `zaman` = yeni S7; `zaman_S6b` önceki model |
-| `artifacts_deneme/` | El modelinin tamamen 16 bit derlemesi (karşılaştırma; [OKUBENI](artifacts_deneme/OKUBENI.md)) |
 | `zaman_modeli.pt`, `siniflar.txt` | Eğitilmiş zaman modeli (yeni S7; PyTorch, 3 tohum) ve sınıf sırası. `zaman_modeli_S6b.pt`: önceki model |
 | `benim_testlerim/` | Test klipleri: `canli_huseyin/`, `canli_oguzhan/`, `canli_bunyamin/` (`<kelime>/<video>`; depoda). Başka videolar git'e girmez |
 | `yollar.py` | Kod klasörlerini içe aktarma yoluna ekler; betikler bunu kendisi yükler |

@@ -110,7 +110,7 @@ sudo python3 kart/kart_tani.py benim_testlerim --sonuc cikti/sonuc.json
 Her video için tahmin; sonunda doğruluk, "işaret yok" ölçüleri, kare başına süreler (ölçekleme, iskelet, el ve A53
 payı, zaman modeli) ve işlenen FPS. Model videonun ortasındaki 2,1 saniyeye bakar. Seçenekler: `--cpu` (modeller
 A53'te), `--arm` (ölçekleme A53'te), `--a53-kirpma` (v2'deki gibi kırpma A53'te; hız karşılaştırması),
-`--kareler K.json` (çizim için kare kare sonuçlar), `--el artifacts_deneme/el_16bit` (16 bit el modeli).
+`--kareler K.json` (çizim için kare kare sonuçlar), `--el artifacts_deneme/el_16bit` (16 bit el modeli; güncel: 17 Aralık'ta kaldırıldı, `arsiv/deneme-dosyalari` etiketinde).
 VPAC kullanılamazsa uyarı verip A53'e geçer.
 
 ## Güvenli kapatma

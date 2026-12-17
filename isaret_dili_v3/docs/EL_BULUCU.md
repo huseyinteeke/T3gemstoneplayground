@@ -177,3 +177,32 @@ python derleme/avuc_hazirla.py --indir && python -m tf2onnx.convert --tflite onn
     --output onnx/ti/palm_detection_full.onnx --opset 13 && python derleme/avuc_hazirla.py
 python deneyler/el_bulucu_olc.py <test videoları: kelime/video> --kirp 0.62 --dirseksiz --sinir 102 --surec 10
 ```
+
+## Temizlik: denemeler arşivde (17 Aralık 2026)
+
+Güncel: kart yalnız `avuc_d`'yi (16 bit) kullanır. Yukarıdaki denemelerin dosyaları depodan kaldırıldı; sonuç tabloları
+burada duruyor. Dosya gerekirse: `git checkout arsiv/deneme-dosyalari -- isaret_dili_v3/<yol>`.
+
+| Kaldırılan | Neden |
+|---|---|
+| `artifacts_16/avuc` | kartta ilk C7x çağrısında takılıyor; `--el-bulucu avuc` yalnız PC'de (float) kullanılır |
+| `avuc_a`, `avuc_c`, `avuc_c16` | takılmayı ayırma denemeleri; `avuc_c` kartta yanlış sonuç verdi (MatMul küçültmesi) |
+| `avuc_kes`, `avuc_kes_d`, `avuc_kes.py`, `kesit_emule.py`, `ara_karsilastir.py` | hatalı katmanı bulan kesit deneyi; sorun çözüldü, yöntem [SORUNLAR.md](SORUNLAR.md)'de |
+| `artifacts/avuc_d` (8 bit) | 16 bitten kötü (120/185 avuç) |
+| `poz_avuc_dene.py` | iskelet ile avuç bulucunun art arda çalışma denemesi |
+
+`onnx/avuc_c.onnx` bir ara dosyadır: `avuc_d`'yi yeniden üretmek için önce `avuc_hazirla.py --yeniden-yaz` onu yazar.
+
+## Seyrek iskelet denemesi (dal `iskelet-39-kelime`)
+
+Fikir: iskelet modeli iki karede bir çalışır (`--iskelet-her 2`), avuç bulucu iskeletsiz karede C7x_2'de çalışır. İskelet
+~48 ms ile en uzun iş; 15 FPS'te kare bütçesi 66,7 ms. Ara karede iskelet özelliği öncekinin aynısıdır, zaman modeli
+yeniden eğitilmez.
+
+| İskelet (AUTSL testi, S6b, benzetim) | Tam kadraj | Kart kadrajı | İşaret yok reddi |
+|---|---|---|---|
+| Her karede | 0,971 | 0,974 | 0,650 |
+| Bir öncekini tut | 0,967 | 0,971 | 0,643 |
+| Ara değer | 0,974 | 0,971 | 0,652 |
+
+Kartta ölçülmedi; 16-18 FPS beklentisi yalnız hesap. Ana dalda yok.
