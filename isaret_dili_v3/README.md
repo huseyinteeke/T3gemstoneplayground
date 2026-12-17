@@ -6,14 +6,16 @@ kartta çalışır: iskelet ve el modelleri iki C7x hızlandırıcısında, öl�
 Kelimeler: selam, tesekkur, evet, hayir, tamam, yardim, ozur_dilemek, hoscakal, anne, baba, arkadas, ev, okul,
 doktor, telefon, icmek, yemek, nasil, nerede ve isaret_yok ("hastane" 9 Aralık 2026'da çıkarıldı).
 
-## Durum (11 Aralık 2026)
+## Durum (17 Aralık 2026)
 
 | | |
 |---|---|
-| Zaman modeli | S6b (3 tohumun topluluğu). AUTSL ayrılmış test, PC float: genel **0,953** ([docs/ZAMAN_MODELI.md](docs/ZAMAN_MODELI.md)) |
-| Kartta canlı kamera | **14,0–14,8 işlenen FPS** (hedef 15), kare 56–70 ms ([docs/KART.md](docs/KART.md)) |
-| El kırpması kartta | iskelet + takip (`--el-bulucu iskelet_takip`, kart betiklerinde varsayılan): önce önceki karenin el noktaları, el kaybolunca iskelet; `iskelet_takip_avuc`: kayıpta avuç bulucu da (denemede, canlı 14,4 FPS) |
-| Açık | 8 bit avuç bulucu kartta ilk karede takılıyor (yeniden derlenecek); zaman modeli avuç + takip yoluyla eğitildi; AUTSL testinde kart gibi kesilmiş kadrajda (PC): avuç + takip 0,953, iskelet + takip (kartın yolu) 0,939, yalnız iskelet 0,904. Teslim test seti hazır değil. Ayrıntı: [docs/SORUNLAR.md](docs/SORUNLAR.md) |
+| Güncel dal | `canli-v3-kart-iskt` |
+| Zaman modeli | **Yeni S7** (3 tohumun topluluğu; AUTSL + kendi canlı kliplerimiz), `--yok-kayma 1` varsayılan. Ayrıntı: [docs/ZAMAN_MODELI.md](docs/ZAMAN_MODELI.md) |
+| Doğruluk | Kartta, AUTSL testinden 200 klip: **190/200**. PC'de bütün AUTSL testi ve ekipten kişiler: aşağıda "Sonuçlar" |
+| Kartta canlı kamera | **14,0–14,8 işlenen FPS** (11 Aralık ölçümü; hedef 15), kare 56–70 ms ([docs/KART.md](docs/KART.md)) |
+| El kırpması kartta | `canli_tani.py`: `iskelet_takip_avuc` (önceki karenin el noktaları, el kaybolunca avuç bulucu, sonra iskelet; avuç bulucu `avuc_d`, 16 bit). `kart_tani.py` ve `canli.py`: `iskelet_takip` (avuç bulucusuz). `--el-bulucu` ile değişir |
+| Açık | El yüze, gözlüğe ya da kulağa gidince yanlış kelime çıkabiliyor; eller kadrajın altında kalınca kelime kaçıyor. Diğer sorunlar: [docs/SORUNLAR.md](docs/SORUNLAR.md) |
 
 ## Hızlı başlangıç (kartta)
 
@@ -34,13 +36,15 @@ sudo BIND=<kart-IP> python3 kart/canli_tani.py
 ```
 
 Sık kullanılan seçenekler: `--profil` (kare süresinin dökümü), `--no-senkron` (ekranda modelin işlediği kare yerine
-kameranın en son karesi: daha akıcı ama noktalar hızlı harekette geride), `--poz-ust 800` (kısa pozlama: aydınlık ortamda daha keskin), `--esik 0.7` (daha az yanlış kelime).
+kameranın en son karesi: daha akıcı ama noktalar hızlı harekette geride), `--poz-ust 800` (kısa pozlama: aydınlık ortamda daha keskin), `--esik 0.4` (daha az kelime kaçırır;
+varsayılan 0,6, yükseltmek yanlış kelimeyi azaltır).
 Bütün seçenekler ve kameranın ayrıntıları: [docs/KART.md](docs/KART.md).
 
 **Video dosyaları** (doğruluk, FPS, gecikme ve `sonuc.json`):
 
 ```bash
 sudo python3 kart/kart_tani.py benim_testlerim --sonuc cikti/sonuc.json     # <klasör>/<kelime>/<video>
+sudo python3 kart/kart_tani.py benim_testlerim/canli_bunyamin --el-bulucu iskelet_takip_avuc   # bir kişinin klipleri, canlıdaki el yoluyla
 sudo python3 kart/kart_tani.py video.mp4                                     # tek video
 ```
 
@@ -68,18 +72,31 @@ Kamera (IMX500, 2024x1520 RAW10, 30 FPS)
 
 ## Sonuçlar
 
-**AUTSL ayrılmış test** (eğitimde olmayan 6 işaretçi; 306 kelime + 120 işaret olmayan klip; PC, float):
+**AUTSL ayrılmış test** (eğitimde olmayan 6 işaretçi; 306 kelime + 120 işaret olmayan klip; PC, float, avuç + takip):
 
 | Model | Test kadrajı | 19 kelime | İşaret olmayana "işaret yok" | Genel |
 |---|---|:---:|:---:|:---:|
-| **S6b (şimdiki)** | tam | **0,971** | **0,908** | **0,953** |
-| **S6b (şimdiki)** | kart gibi kesilmiş | **0,977** | **0,883** | **0,951** |
-| S5 | tam / kesilmiş | 0,925 / 0,631 | 0,792 / 0,500 | 0,887 / 0,594 |
+| **Yeni S7, kayma 1 (şimdiki)** | tam | **0,967** | **0,950** | **0,962** |
+| **Yeni S7, kayma 1 (şimdiki)** | kart gibi kesilmiş | **0,977** | **0,975** | **0,977** |
+| S6b (önceki) | tam | 0,977 | 0,908 | 0,958 |
+| S6b (önceki) | kart gibi kesilmiş | 0,977 | 0,892 | 0,953 |
 
-Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 50/50 aynı karar verdi.
+**Ekipten kişiler** (yeni S7, kayma 1; PC, float, avuç + takip, klip başına orta pencere):
 
-**Kartta, dosyadan** (8 Aralık 2026, önceki model ve eski el kırpması; AUTSL testinden 80 klip): doğruluk
-72/80 = 0,900 (PC float 74/80), 17,6 işlenen kare/s. Şimdiki modelle kart ölçümü henüz yapılmadı.
+| Kişi | Kelime | "İşaret yok" | Not |
+|---|:---:|:---:|---|
+| Bünyamin | 72/73 | 11/20 | eğitimde hiç yok |
+| Oğuzhan | 76/85 | 17/20 | eğitimde hiç yok |
+| Hüseyin (ayrılmış 46 klip) | 35/38 | 8/8 | aynı çekimin öbür klipleri eğitimde: **iyimser** |
+
+Bünyamin ve Oğuzhan'da `nasil` ile `tesekkur` sayılmadı: ikisi de bu işaretleri eğitimdekinden farklı yapıyor (model
+bu 18 klibin hiçbirini tanımıyor). Yanlış alarmların çoğunda el yüze gidiyor.
+
+Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 50/50 aynı karar verdi (test pencerelerinde 2976
+kararın 1'i farklı).
+
+**Kartta, dosyadan** (15 Aralık 2026, yeni S7, kayma 1): AUTSL testinden 200 klip 190/200; Hüseyin'in ayrılmış klipleri
+kelime 35/38, işaret yok 7/8; modelin bilmediği 20 işaretin 200 klibinde ret 171/200 (S6b 96/200).
 
 **Kartta, canlı kamera** (11 Aralık 2026): 14,0–14,8 işlenen FPS; iskelet 45 ms (C7x_2), el başına ~22 ms (C7x_1),
 zaman modeli ~2 ms. Kısa pozlamada (10 ms) loş odada görüntü karanlık kalıyor ve model çoğu işarete "ev" diyordu;
@@ -94,12 +111,12 @@ zaman modeli ~2 ms. Kısa pozlamada (10 ms) loş odada görüntü karanlık kal�
 | [`egitim/`](egitim/) | Veri (`autsl_indir.py`, `v2_veri_bagla.py`), özellik çıkarma, `egit.py`, `karsilastir.py`, `disari_aktar.py`, `test_et.py` (PC'de video testi), `test_listesi.csv` |
 | [`derleme/`](derleme/) | Modelleri hazırlama (`poz_hazirla.py`, `el_hazirla.py`, `avuc_hazirla.py`), kalibrasyon, TIDL derleme (`derle.py`), kart taklidi (`emule_et.py`, `onbellek_doldur.py`), `ti_kurulum.sh` |
 | [`pc/`](pc/) | Bilgisayarda: `izle.py` (kamerayı karta gönderip sonuçları çizer), `ciz_video.py` (kart sonuçlarını videoların üstüne çizer) |
-| [`deneyler/`](deneyler/) | Ölçüm betikleri: `el_bulucu_olc.py`, `poz_karsilastir.py` |
+| [`deneyler/`](deneyler/) | Ölçüm betikleri ve denemeler: `zaman_yeniden/` (S7'nin eğitimi, Colab defteri), `el_ust_sinir/`, `el_bulucu_olc.py`, `poz_karsilastir.py` |
 | [`teslim/`](teslim/) | Yarışma paketi: `paketle.py`, `takim_README.md` (paketin README taslağı) |
-| `onnx/`, `artifacts_16/` | ONNX modelleri ve kart için derlenmiş hâlleri (zaman 16 bit, iskelet ve avuç 8 bit, el karışık) |
+| `onnx/`, `artifacts_16/` | ONNX modelleri ve kart için derlenmiş hâlleri (zaman ve kartta kullanılan avuç bulucu `avuc_d` 16 bit, iskelet 8 bit, el karışık). `zaman` = yeni S7; `zaman_S6b` önceki model |
 | `artifacts_deneme/` | El modelinin tamamen 16 bit derlemesi (karşılaştırma; [OKUBENI](artifacts_deneme/OKUBENI.md)) |
-| `zaman_modeli.pt`, `siniflar.txt` | Eğitilmiş zaman modeli (PyTorch, 3 tohum) ve sınıf sırası |
-| `benim_testlerim/` | Kendi test videoların: `<kelime>/<video>` (videolar git'e girmez) |
+| `zaman_modeli.pt`, `siniflar.txt` | Eğitilmiş zaman modeli (yeni S7; PyTorch, 3 tohum) ve sınıf sırası. `zaman_modeli_S6b.pt`: önceki model |
+| `benim_testlerim/` | Test klipleri: `canli_huseyin/`, `canli_oguzhan/`, `canli_bunyamin/` (`<kelime>/<video>`; depoda). Başka videolar git'e girmez |
 | `yollar.py` | Kod klasörlerini içe aktarma yoluna ekler; betikler bunu kendisi yükler |
 
 Bütün komutlar `isaret_dili_v3/` içinde çalıştırılır (ör. `python3 kart/canli_tani.py`); betikler veri ve model
@@ -112,7 +129,7 @@ yollarını buna göre arar.
 | [docs/KART.md](docs/KART.md) | Kartta çalıştırma: kamera hattı, otomatik pozlama, seçenekler, süre profili, ölçüm araçları |
 | [docs/SORUNLAR.md](docs/SORUNLAR.md) | Karşılaşılan sorunlar, nedenleri ve çözümleri (kamera, TIDL, C7x, avuç bulucu) |
 | [docs/GELISTIRME.md](docs/GELISTIRME.md) | PC/WSL: veri, özellik çıkarma, eğitim, derleme, kart taklidi; ne değişince neyi yeniden çalıştırmalı |
-| [docs/ZAMAN_MODELI.md](docs/ZAMAN_MODELI.md) | Zaman modelinin iyileştirilmesi (S5 -> S6b), çapraz doğrulama, kaynaklar |
+| [docs/ZAMAN_MODELI.md](docs/ZAMAN_MODELI.md) | Zaman modelinin iyileştirilmesi (S5 -> S6b -> S7), çapraz doğrulama, kaynaklar |
 | [docs/EL_BULUCU.md](docs/EL_BULUCU.md) | İskeletten bağımsız el bulucu (avuç bulucu + takip): tasarım ve ölçümler |
 | [docs/kirpma_deneyi.md](docs/kirpma_deneyi.md) | El kırpmasının modelin içine alınması, TIDL'de denenenler |
 | [teslim/takim_README.md](teslim/takim_README.md) | Yarışma paketinin README taslağı |
@@ -151,13 +168,14 @@ Pencerede `q`: çıkış, `a`: ayna. Kart sonuçlarını test videolarının üs
 
 ```bash
 pip install av==13.1.0 onnxruntime numpy
-python egitim/test_et.py benim_testlerim --json sonuc_float.json
+python egitim/test_et.py benim_testlerim/canli_bunyamin --yok-kayma 1 --json sonuc_float.json
 ```
 
 Kartın nicemlenmiş modelleriyle tahmin (WSL, TI ortamı): [docs/GELISTIRME.md](docs/GELISTIRME.md).
 
 ## Gizlilik ve lisans
 
-Repo herkese açık. Yüz içeren hiçbir görüntü ya da video commit'lenmez: `benim_testlerim/` içindeki videolar,
-`canli_kayit/`, `dcc/` ve AUTSL'den türeyen her şey (videolar, kareler, özellikler, kalibrasyon örnekleri)
-`.gitignore`'dadır. AUTSL yalnız akademik ve araştırma amaçlıdır; lisanslar: [UCUNCU_TARAF.md](UCUNCU_TARAF.md).
+Repo herkese açık. Ekipten üç kişinin test klipleri (`benim_testlerim/canli_huseyin`, `canli_oguzhan`,
+`canli_bunyamin`; yüz içerir, sessiz) bilerek depodadır; yalnız bu projenin testi içindir. Bunların dışında yüz içeren
+görüntü ya da video commit'lenmez: `canli_kayit/`, `dcc/` ve AUTSL'den türeyen her şey (videolar, kareler, özellikler,
+kalibrasyon örnekleri) `.gitignore`'dadır. AUTSL yalnız akademik ve araştırma amaçlıdır; lisanslar: [UCUNCU_TARAF.md](UCUNCU_TARAF.md).
