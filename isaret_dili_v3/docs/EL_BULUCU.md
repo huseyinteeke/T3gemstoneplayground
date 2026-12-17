@@ -206,3 +206,14 @@ yeniden eğitilmez.
 | Ara değer | 0,974 | 0,971 | 0,652 |
 
 Kartta ölçülmedi; 16-18 FPS beklentisi yalnız hesap. Ana dalda yok.
+
+Güncel (17 Aralık 2026): ekip kliplerinde denendi (PC, float, yeni S7, `iskelet_takip_avuc`, `--yok-kayma 1`; `nasil` ve
+`tesekkur` Bünyamin ile Oğuzhan'da hariç, farklı yapıyorlar):
+
+| Kişi | Her karede: kelime / yok | İki karede bir: kelime / yok |
+|---|---|---|
+| Bünyamin | 70/73, 10/20 | 70/73, 10/20 |
+| Oğuzhan | 78/85, 17/20 | 79/85, 18/20 |
+| Hüseyin (ayrılmış klipler) | 36/38, 8/8 | 36/38, 8/8 |
+
+331 klibin 3'ünde karar değişti; doğruluk kaybı görülmedi. PC'de toplam süre ~%40 kısa. Karttaki hızı hâlâ ölçülmedi.
