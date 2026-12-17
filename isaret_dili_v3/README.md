@@ -108,7 +108,7 @@ zaman modeli ~2 ms. Kısa pozlamada (10 ms) loş odada görüntü karanlık kal�
 |---|---|
 | [`kart/`](kart/) | Kartta çalışanlar: `canli_tani.py` (IMX500 ile canlı), `kart_tani.py` (videolar, `sonuc.json`), `canli.py` (ağdan gelen görüntüyle canlı), `kamera.py` (kamera hattı), `hiz_olc.py`, `olcum.py`, `ti_istatistik.py/.cpp` (sayfadaki istatistik paneli), `perf_stats_derle.sh` |
 | [`cekirdek/`](cekirdek/) | Her yerde kullanılan kod: `ortak.py` (ayarlar, ön işleme, özellikler), `tanima.py` (üç modeli çalıştıran tanıyıcı; PC, kart taklidi ve kart aynı kod), `el_bulucu.py` (avuç bulucunun çözümü, takip) |
-| [`egitim/`](egitim/) | Veri (`autsl_indir.py`, `v2_veri_bagla.py`), özellik çıkarma, `egit.py`, `karsilastir.py`, `disari_aktar.py`, `test_et.py` (PC'de video testi), `test_listesi.csv` |
+| [`egitim/`](egitim/) | Veri (`autsl_indir.py`, `v2_veri_bagla.py`), özellik çıkarma, `egit.py`, `disari_aktar.py`, `test_et.py` (PC'de video testi), `test_listesi.csv` |
 | [`derleme/`](derleme/) | Modelleri hazırlama (`poz_hazirla.py`, `el_hazirla.py`, `avuc_hazirla.py`), kalibrasyon, TIDL derleme (`derle.py`), kart taklidi (`emule_et.py`, `onbellek_doldur.py`), `ti_kurulum.sh` |
 | [`pc/`](pc/) | Bilgisayarda: `izle.py` (kamerayı karta gönderip sonuçları çizer), `ciz_video.py` (kart sonuçlarını videoların üstüne çizer) |
 | [`deneyler/`](deneyler/) | Ölçüm betikleri ve denemeler: `zaman_yeniden/` (S7'nin eğitimi, Colab defteri), `el_ust_sinir/`, `el_bulucu_olc.py`, `poz_karsilastir.py` |

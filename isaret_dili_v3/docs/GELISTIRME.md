@@ -85,6 +85,7 @@ python egitim/disari_aktar.py                                                   
 
 Ekrana her tohumun ve topluluğun ayrılmış test (AUTSL test, 6 işaretçi) doğruluğu yazılır. Deney merdiveni ve
 çapraz doğrulama: `python egitim/karsilastir.py ozellik --sonuc sonuc_v3 --isler merdiven,donem,isaretci`
+(Güncel, 17 Aralık: bu betik S2-S5 ile birlikte kaldırıldı; dersler [ZAMAN_MODELI.md](ZAMAN_MODELI.md)'de)
 (sonuçlar ve S6b'ye giden yol: [ZAMAN_MODELI.md](ZAMAN_MODELI.md)).
 
 Güncel (14 Aralık): kartın zaman modeli **S7** (S6b düzeni; kartın el yolu `iskt` ve avuç yolu birlikte, karma
@@ -156,7 +157,7 @@ sonra yarışma reposunda `python3 olcum/kontrol.py --takim <takım>` ve kartta
 | `egitim/autsl_indir.py` | AUTSL'den yalnız gereken videoları indirir | PC |
 | `egitim/v2_veri_bagla.py` | v2'nin kliplerini v3 düzenine bağlar | PC |
 | `egitim/ozellik_cikar.py` | Kliplerin iskelet ve el noktaları | PC |
-| `egitim/karsilastir.py` | Deney merdiveni, çapraz doğrulama, "işaret yok" ölçüleri | PC |
+| `egitim/karsilastir.py` (17 Aralık'ta kaldırıldı, git geçmişinde: 022dc34) | Deney merdiveni, çapraz doğrulama, "işaret yok" ölçüleri | PC |
 | `egitim/egit.py` | Zaman modelini eğitir | PC (GPU önerilir) |
 | `egitim/disari_aktar.py` | Zaman modelini ONNX'e çevirir | PC |
 | `egitim/test_et.py` | Videoları tanır (float ya da kart taklidi) | PC, WSL |

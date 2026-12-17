@@ -28,7 +28,7 @@ SRC = ["kart/kart_tani.py", "kart/canli_tani.py", "kart/kamera.py", "kart/hiz_ol
        "kart/ti_istatistik.py", "kart/ti_istatistik.cpp",
        "cekirdek/ortak.py", "cekirdek/tanima.py", "cekirdek/el_bulucu.py", "derleme/avuc_hazirla.py"]
 TRAINING = ["cekirdek/ortak.py", "cekirdek/tanima.py", "cekirdek/el_bulucu.py",
-            "egitim/autsl_indir.py", "egitim/v2_veri_bagla.py", "egitim/ozellik_cikar.py", "egitim/karsilastir.py",
+            "egitim/autsl_indir.py", "egitim/v2_veri_bagla.py", "egitim/ozellik_cikar.py",
             "egitim/egit.py", "egitim/disari_aktar.py", "egitim/test_et.py",
             "derleme/poz_hazirla.py", "derleme/el_hazirla.py", "derleme/avuc_hazirla.py",
             "derleme/kalibrasyon_hazirla.py", "derleme/ti_kurulum.sh", "derleme/derle.py", "derleme/emule_et.py",

@@ -32,7 +32,7 @@ from ortak import ISARET_YOK, KELIMELER, P
 KELIME20 = KELIMELER[:-1]
 CIHAZ = "cpu"            # --cihaz cuda: eğitim ve tahmin GPU'da (çok deney aynı anda çalışırken boş çekirdekler için)
 
-# Deney merdiveni: her basamak bir kararın etkisini ölçer (karsilastir.py).
+# Deneyler: her biri bir kararın etkisini ölçer.
 #   fps:   zaman modelinin kare hızı (7,5 = v2; 15 = v3), n: pencere (kare); ikisi de ≈ 2,1 s
 #   el:    el kırpması: "a53" = v2 (tam açıyla döndürme, A53'te), "q90" = v3 (model içinde, 90°'lik adımlar),
 #          "yok" = döndürmesiz, None = el yok (yalnız iskelet); "avuc" / "avuct": kutu avuç bulucudan (takipsiz /
@@ -42,20 +42,8 @@ CIHAZ = "cpu"            # --cihaz cuda: eğitim ve tahmin GPU'da (çok deney ay
 DENEYLER = {
     "S0": dict(fps=7.5, n=16, el=None, yok=False),                 # yalnız iskelet, v2 ayarı
     "S1": dict(fps=7.5, n=16, el="a53", yok=False),                # v2 hattı (eski model) AUTSL'de
-    "S2": dict(fps=15, n=32, el="a53", yok=False),                 # + 15 FPS (aynı model yapısı)
-    "S2g": dict(fps=15, n=32, el="a53", yok=False, genisleme=2),   # + 15 FPS, genişlemeli evrişim
-    "S2k": dict(fps=15, n=32, el="a53", yok=False, katman=2),      # + 15 FPS, iki ortak katman
-    # S2k çapraz doğrulamada S2'den iyi çıktı (0,919 -> 0,932, p < 0,0001): sonraki basamaklar iki ortak katmanla
-    "S3": dict(fps=15, n=32, el="q90", yok=False, katman=2),       # S2k + model içi kırpma (90°'lik adımlar)
-    "S3y": dict(fps=15, n=32, el="yok", yok=False, katman=2),      # S2k, döndürmesiz kırpma (karşılaştırma)
-    "S4": dict(fps=15, n=32, el="q90", yok=True, katman=2),        # S3 + "işaret yok" sınıfı (v3'ün ilk modeli)
-    # El kırpması iskeletten bağımsız avuç bulucudan (el_bulucu.py): kamera yakın/alçakken dirsekler kadraj dışında
-    # kalınca iskeletten kurulan kutu eli kaçırıyordu (docs/SORUNLAR.md)
-    "S5": dict(fps=15, n=32, el="avuct", yok=True, katman=2),      # S4, takip + avuç bulucu + iskelet yedeği (son model)
-    "S5a": dict(fps=15, n=32, el="avuc", yok=True, katman=2),      # S4, avuç bulucu, takipsiz (karşılaştırma)
-    # "el var" eşiği (ortak.EL_VAR_ESIK, 0,5): düşürülünce el modelinin emin olmadığı eller de özelliğe girer
-    "S5e4": dict(fps=15, n=32, el="avuct", yok=True, katman=2, el_var_esik=0.4),
-    "S5e3": dict(fps=15, n=32, el="avuct", yok=True, katman=2, el_var_esik=0.3),
+    # S2-S5 (15 FPS, iki katman, model içi kırpma, "işaret yok", avuç bulucu) 17 Aralık 2026'da kaldırıldı; sonuçları ve
+    # dersleri docs/ZAMAN_MODELI.md'de, tanımları git geçmişinde (022dc34)
     # S6: iyileştirme deneyleri (S5 üzerine; tek değişiklik ya da birleşimler). Gruplu CV (2 tohum, 60 dönem):
     # S5 0,855; S6h 0,861; S6y 0,886; S6f 0,870; S6d 0,850; S6x 0,851; S6u 0,857; S6c 0,902; S6cx 0,902; S6a 0,901;
     # S6m 0,862; S6mg 0,878; S6mc 0,899; S6gc 0,909; S6gcu 0,913; S6b 0,918 (son model, --ek ozellik_kirpik ile)

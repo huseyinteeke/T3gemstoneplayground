@@ -337,3 +337,21 @@ başında). Yerelde aynı hücre: `python deneyler/zaman_yeniden/deney.py K20 --
 kelime 35/38, işaret yok 7/8; modelin bilmediği 20 işaretin 200 klibinde ret 171/200 (S6b 96/200).
 S6b'ye dönüş: `cp zaman_modeli_S6b.pt zaman_modeli.pt && cp onnx/zaman_S6b.onnx onnx/zaman.onnx &&
 rm -rf artifacts_16/zaman && cp -r artifacts_16/zaman_S6b artifacts_16/zaman`, kartta `--yok-kayma 0`.
+
+## S2-S5'ten öğrendiklerimiz (17 Aralık 2026; modelleri ve kodu kaldırıldı)
+
+Ara modeller S2-S5 artık kullanılmıyor: ayarları `egit.py`'den, karşılaştırma betiği `egitim/karsilastir.py` depodan
+kaldırıldı (gerekirse git geçmişinde: 022dc34). Geriye kalan dersler:
+
+| Model | Ne denendi | Sonuç | Ders |
+|---|---|---|---|
+| S2 | 7,5 yerine 15 FPS, 32 kare | çapraz doğrulama 0,919 | 15 FPS ve ~2,1 s pencere kaldı |
+| S2k | iki ortak evrişim katmanı | 0,919 -> 0,932 (p < 0,0001) | daha derin zaman ağı işe yarıyor; S6'da genişlemeli evrişimle sürdü |
+| S3 | el kırpması modelin içinde, 90°'lik adımlarla | 0,932 -> 0,923 (p = 0,01) | ~1 puan kayıp, A53'ün yükünü azaltmak için kabul edildi |
+| S3y | döndürmesiz kırpma | 0,910; el bulma %76,6 -> %65,1 | eli döndürmek gerekli |
+| S4 | "işaret yok" sınıfı | AUTSL test: kelime 0,954, işaret yok 0,692, genel 0,880 | ret için az ve tek tip olumsuz örnek yetmiyor; S7'de havuz genişletildi |
+| S5 | takip + avuç bulucu + iskelet yedeği | kelime 0,925, işaret yok 0,792, genel 0,887; kart gibi kesilmiş kadrajda yalnız 0,594 | el yolu değişince yeniden eğitim şart; tam kadraj sonucu kartı göstermiyor, kesilmiş klipler eğitime girmeli (S6b: 0,951) |
+| S5a | avuç bulucu, takipsiz | 0,853 (S5 0,855) | AUTSL'de fark yok; takip yüze yakın ellerde gerekli |
+| S5e4, S5e3 | "el var" eşiği 0,4 / 0,3 | 0,850 / 0,849 | kazanç yok, eşik 0,5 kaldı |
+
+S2-S3 ile S4-S5'in çapraz doğrulama değerleri doğrudan karşılaştırılamaz: S4'ten itibaren "işaret yok" sınıfı da var.
