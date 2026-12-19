@@ -217,3 +217,6 @@ Güncel (17 Aralık 2026): ekip kliplerinde denendi (PC, float, yeni S7, `iskele
 | Hüseyin (ayrılmış klipler) | 36/38, 8/8 | 36/38, 8/8 |
 
 331 klibin 3'ünde karar değişti; doğruluk kaybı görülmedi. PC'de toplam süre ~%40 kısa. Karttaki hızı hâlâ ölçülmedi.
+
+Güncel (19 Aralık 2026): Mert'in 136 klibinde (512x288, aynı ayarlar) her karede 102/113 kelime, 10/23 işaret yok; iki karede
+bir 103/113, 9/23. PC'de süre ~%27 kısa. Karttaki hızı hâlâ ölçülmedi.
