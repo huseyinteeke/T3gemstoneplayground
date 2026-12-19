@@ -379,3 +379,25 @@ Kartta 400 AUTSL test klibi (14 Aralık; sınıf başına 10):
 - Makro F1 ile seçim 40 sınıfta yanlış alarmı görmüyor ("işaret yok" ölçütün 1/40'ı): seçime ret oranı da katılmalı.
 - Öneri S7-39E'ydi: S7-39 boşta dururken kelime uyduruyor (PC'de ret ~0,8).
 - Ayrıntılı tablolar, modeller ve yeniden üretme komutları etikette.
+
+## Ekip klipleri 512'ye küçültüldü, Mert eklendi (19 Aralık 2026)
+
+`benim_testlerim/canli_*` yalnız test içindir (467 klip: Mert 136, Hüseyin 115, Oğuzhan 115, Bünyamin 101). Dikkat:
+Hüseyin'in 69 klibi yeni S7'nin eğitiminde kullanılmıştı; onun bütün klipleriyle çıkan sonuç iyimserdir.
+
+Mert (1080p), Bünyamin (1080p) ve Oğuzhan (720p) 512x288'e küçültüldü (`egitim/klip_kucult.py`, H.264 crf 12, sessiz,
+kare hızı aynı). Hüseyin'inkiler zaten 512x384. İskelet modelinin 640x640 girişinde görüntünün uzun kenarı 512'dir.
+Asıl boyutla karşılaştırma (PC, float, kelime / işaret yok; Bünyamin ve Oğuzhan'da `nasil`, `tesekkur` hariç):
+
+| Kişi | El yolu | S7 k1 asıl | S7 k1 512 | S6b asıl | S6b 512 |
+|---|---|---|---|---|---|
+| Mert | avuct | 104/113, 11/23 | 101/113, 11/23 | 103/113, 10/23 | 104/113, 11/23 |
+| Mert | iskt | 99/113, 10/23 | 98/113, 10/23 | 97/113, 10/23 | 99/113, 11/23 |
+| Bünyamin | avuct | 72/73, 11/20 | 71/73, 11/20 | 73/73, 3/20 | 72/73, 3/20 |
+| Bünyamin | iskt | 71/73, 7/20 | 72/73, 6/20 | 71/73, 9/20 | 70/73, 7/20 |
+| Oğuzhan | avuct | 76/85, 17/20 | 76/85, 17/20 | 81/85, 9/20 | 83/85, 11/20 |
+| Oğuzhan | iskt | 79/85, 17/20 | 78/85, 17/20 | 84/85, 10/20 | 82/85, 11/20 |
+
+Model aynı boyutta görüntü görüyor; fark yalnız sıkıştırmadan ve sınırdaki kliplerde iki yöne de oynuyor. Sonuçları
+karşılaştırırken hep 512'lik klipler kullanılmalı. S7 Mert'te `yardim` (2/7) ve `hayir` (3/6) kliplerini "işaret yok"
+sayıyor (avuct); 12 yanlış alarmının 8'inde olasılık 0,40'ın altında.

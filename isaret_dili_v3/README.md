@@ -81,16 +81,17 @@ Kamera (IMX500, 2024x1520 RAW10, 30 FPS)
 | S6b (önceki) | tam | 0,977 | 0,908 | 0,958 |
 | S6b (önceki) | kart gibi kesilmiş | 0,977 | 0,892 | 0,953 |
 
-**Ekipten kişiler** (yeni S7, kayma 1; PC, float, avuç + takip, klip başına orta pencere):
+**Ekipten kişiler** (yeni S7, kayma 1; PC, float, avuç + takip, klip başına orta pencere; depodaki 512'lik klipler):
 
 | Kişi | Kelime | "İşaret yok" | Not |
 |---|:---:|:---:|---|
-| Bünyamin | 72/73 | 11/20 | eğitimde hiç yok |
+| Mert | 101/113 | 11/23 | eğitimde hiç yok |
+| Bünyamin | 71/73 | 11/20 | eğitimde hiç yok |
 | Oğuzhan | 76/85 | 17/20 | eğitimde hiç yok |
-| Hüseyin (ayrılmış 46 klip) | 35/38 | 8/8 | aynı çekimin öbür klipleri eğitimde: **iyimser** |
+| Hüseyin (ayrılmış 46 klip) | 35/38 | 8/8 | aynı çekimin öbür 69 klibi eğitimde: **iyimser** |
 
 Bünyamin ve Oğuzhan'da `nasil` ile `tesekkur` sayılmadı: ikisi de bu işaretleri eğitimdekinden farklı yapıyor (model
-bu 18 klibin hiçbirini tanımıyor). Yanlış alarmların çoğunda el yüze gidiyor.
+bu 18 klibin hiçbirini tanımıyor; Mert'in 16 klibinin 15'ini tanıyor). Yanlış alarmların çoğunda el yüze gidiyor.
 
 Kart taklidinde (PC'de TIDL emülasyonu) zaman modeli float ile 50/50 aynı karar verdi (test pencerelerinde 2976
 kararın 1'i farklı).
@@ -115,7 +116,7 @@ zaman modeli ~2 ms. Kısa pozlamada (10 ms) loş odada görüntü karanlık kal�
 | [`teslim/`](teslim/) | Yarışma paketi: `paketle.py`, `takim_README.md` (paketin README taslağı) |
 | `onnx/`, `artifacts_16/` | ONNX modelleri ve kart için derlenmiş hâlleri (zaman ve kartta kullanılan avuç bulucu `avuc_d` 16 bit, iskelet 8 bit, el karışık). `zaman` = yeni S7; `zaman_S6b` önceki model |
 | `zaman_modeli.pt`, `siniflar.txt` | Eğitilmiş zaman modeli (yeni S7; PyTorch, 3 tohum) ve sınıf sırası. `zaman_modeli_S6b.pt`: önceki model |
-| `benim_testlerim/` | Test klipleri: `canli_huseyin/`, `canli_oguzhan/`, `canli_bunyamin/` (`<kelime>/<video>`; depoda). Başka videolar git'e girmez |
+| `benim_testlerim/` | Test klipleri: `canli_huseyin/`, `canli_oguzhan/`, `canli_bunyamin/`, `canli_mert/` (`<kelime>/<video>`; depoda, uzun kenar 512). Başka videolar git'e girmez |
 | `yollar.py` | Kod klasörlerini içe aktarma yoluna ekler; betikler bunu kendisi yükler |
 
 Bütün komutlar `isaret_dili_v3/` içinde çalıştırılır (ör. `python3 kart/canli_tani.py`); betikler veri ve model
@@ -174,7 +175,7 @@ Kartın nicemlenmiş modelleriyle tahmin (WSL, TI ortamı): [docs/GELISTIRME.md]
 
 ## Gizlilik ve lisans
 
-Repo herkese açık. Ekipten üç kişinin test klipleri (`benim_testlerim/canli_huseyin`, `canli_oguzhan`,
-`canli_bunyamin`; yüz içerir, sessiz) bilerek depodadır; yalnız bu projenin testi içindir. Bunların dışında yüz içeren
+Repo herkese açık. Ekipten dört kişinin test klipleri (`benim_testlerim/canli_huseyin`, `canli_oguzhan`,
+`canli_bunyamin`, `canli_mert`; yüz içerir, sessiz) bilerek depodadır; yalnız bu projenin testi içindir. Bunların dışında yüz içeren
 görüntü ya da video commit'lenmez: `canli_kayit/`, `dcc/` ve AUTSL'den türeyen her şey (videolar, kareler, özellikler,
 kalibrasyon örnekleri) `.gitignore`'dadır. AUTSL yalnız akademik ve araştırma amaçlıdır; lisanslar: [UCUNCU_TARAF.md](UCUNCU_TARAF.md).

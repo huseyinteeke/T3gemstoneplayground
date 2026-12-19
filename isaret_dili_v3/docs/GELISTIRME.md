@@ -157,6 +157,7 @@ sonra yarışma reposunda `python3 olcum/kontrol.py --takim <takım>` ve kartta
 | `cekirdek/el_bulucu.py` | Avuç bulucunun çözümü (çapa, NMS), el kırpması, takip | her yerde |
 | `egitim/autsl_indir.py` | AUTSL'den yalnız gereken videoları indirir | PC |
 | `egitim/v2_veri_bagla.py` | v2'nin kliplerini v3 düzenine bağlar | PC |
+| `egitim/klip_kucult.py` | Test kliplerini modelin giriş boyutuna küçültür (uzun kenar 512) | PC |
 | `egitim/ozellik_cikar.py` | Kliplerin iskelet ve el noktaları | PC |
 | `egitim/karsilastir.py` (17 Aralık'ta kaldırıldı, git geçmişinde: 022dc34) | Deney merdiveni, çapraz doğrulama, "işaret yok" ölçüleri | PC |
 | `egitim/egit.py` | Zaman modelini eğitir | PC (GPU önerilir) |
